@@ -61,7 +61,13 @@ const ENDPOINTS: Ep[] = [
   { name: 'DashboardService.archiveDashboard', method: 'POST', url: '/api/v1/dashboards/archiveDashboard', body: { dashboardId: '00000000-0000-4000-8000-000000000000' }, min: 'manager' },
   { name: 'AdminService.Organizations', method: 'GET', url: '/api/v1/admin/Organizations', min: 'admin' },
   { name: 'AdminService.Workspaces', method: 'GET', url: '/api/v1/admin/Workspaces', min: 'admin' },
-  { name: 'AdminService.AuditEvents', method: 'GET', url: '/api/v1/admin/AuditEvents', min: 'admin' }
+  { name: 'AdminService.AuditEvents', method: 'GET', url: '/api/v1/admin/AuditEvents', min: 'admin' },
+  { name: 'AgentService.StartRun', method: 'POST', url: '/api/agent/StartRun', body: { prompt: 'revenue for company 1000 in 2026', sync: true }, min: 'analyst' },
+  { name: 'AgentService.ListRuns', method: 'GET', url: '/api/agent/ListRuns()', min: 'analyst' },
+  { name: 'AgentService.GetRun', method: 'GET', url: "/api/agent/GetRun(runId='missing-run')", min: 'analyst' },
+  { name: 'AgentService.CancelRun', method: 'POST', url: '/api/agent/CancelRun', body: { runId: 'missing-run' }, min: 'analyst' },
+  { name: 'AgentService.ProvideClarification', method: 'POST', url: '/api/agent/ProvideClarification', body: { runId: 'missing-run', clarification: '2026' }, min: 'analyst' },
+  { name: 'AgentService.RetryRun', method: 'POST', url: '/api/agent/RetryRun', body: { runId: 'missing-run' }, min: 'analyst' }
 ];
 
 const RANK: Record<string, number> = { analyst: 1, manager: 2, admin: 3 };

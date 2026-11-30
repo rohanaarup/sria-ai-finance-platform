@@ -1,11 +1,11 @@
+import type { RunState } from '@sria/contracts';
+
 /**
- * Workflow State Machine & Transition Types
- * Phase 7 — AI Planning, Tool Orchestration & Controlled Execution
+ * Legacy Workflow State Machine & Transition Types (Phase 7).
  *
- * Deterministic state transitions for orchestrating dashboard generation:
- *   INTERPRET → VALIDATE_REQUEST → PLAN → AUTHORIZE_PLAN → EXECUTE → VALIDATE_RESULT → RESPOND
- *
- * Replaces autonomous recursion with a strict, bounded finite state machine.
+ * Replaced at runtime by the persisted 13-state `RunStateMachine` in
+ * `srv/agent/runtime/state-machine.ts` when `AGENT_RUNTIME=on` (G2-05).
+ * Retained for legacy fallback (`AGENT_RUNTIME=off`) and trace compatibility.
  */
 
 export type WorkflowState =
@@ -36,6 +36,35 @@ export class WorkflowStateMachine {
 
   get transitions(): readonly StateTransition[] {
     return this._transitions;
+  }
+
+  /**
+   * Maps G2-05 RunState values onto legacy WorkflowState names for backwards-compatible traces.
+   */
+  static mapRunState(state: RunState): WorkflowState {
+    switch (state) {
+      case 'CREATED':
+        return 'INITIALIZED';
+      case 'UNDERSTANDING':
+      case 'AWAITING_USER':
+        return 'INTERPRETING';
+      case 'PLANNING':
+      case 'REPLANNING':
+        return 'PLANNING';
+      case 'AWAITING_APPROVAL':
+        return 'AUTHORIZING_PLAN';
+      case 'ACTING':
+      case 'PAUSED':
+        return 'EXECUTING_TOOLS';
+      case 'OBSERVING':
+      case 'RESPONDING':
+        return 'VALIDATING_RESULTS';
+      case 'COMPLETED':
+        return 'COMPLETED';
+      case 'FAILED':
+      case 'CANCELLED':
+        return 'FAILED';
+    }
   }
 
   transitionTo(nextState: WorkflowState, reason?: string): void {

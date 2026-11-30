@@ -7,3 +7,4 @@ using from './semantic';
 
 using from './entity-access';
 using from './model-calls';
+using from './agent';

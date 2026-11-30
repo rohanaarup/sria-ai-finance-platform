@@ -34,3 +34,11 @@ export * from './data-product.js';
 // G2-04: AgentGoal and evaluation case formats
 export * from './agent-goal.js';
 export * from './eval-case.js';
+
+// G2-05: Agent runtime, plans, and structured event stream
+export * from './agent-run.js';
+export * from './plan.js';
+export * from './agent-event.js';
+
+// G2-06: Governed tool manifests, analytical results, and skills
+export * from './tool-manifest.js';

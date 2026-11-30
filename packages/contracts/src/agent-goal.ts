@@ -78,7 +78,9 @@ export function checkGoalConsistency(g: AgentGoal): string[] {
   if (needsMetric && g.metrics.length === 0 && !missing.has('metric')) p.push('a goal without metrics must ask which metric (missingInformation: metric)');
   if (g.taskType === 'explain_metric') return p;
   if (g.taskType === 'modify_dashboard') {
-    if (!missing.has('dashboardContext') && g.metrics.length === 0 && g.entities.length === 0 && g.period.fiscalYear === null) p.push('modify_dashboard needs a change or must ask for the dashboard context');
+    if (!missing.has('dashboardContext') && g.metrics.length === 0 && g.entities.length === 0 && g.period.fiscalYear === null && g.constraints.length === 0) {
+      p.push('modify_dashboard needs a change or must ask for the dashboard context');
+    }
     return p;
   }
   if (g.entities.length === 0 && !missing.has('companyCode')) p.push('no company code and no question asked about it');

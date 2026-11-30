@@ -53,7 +53,7 @@ const BASE_RESULTS: MetricResult[] = [
 
 const BASE_SPEC: DashboardSpec = {
   version: '1.0',
-  dashboardId: 'test-dash-01',
+  dashboardId: '00000000-0000-4000-8000-000000000001',
   title: 'Revenue & Expenses: Company 1000',
   description: 'Test dashboard',
   organizationId: 'ORG_ACME',

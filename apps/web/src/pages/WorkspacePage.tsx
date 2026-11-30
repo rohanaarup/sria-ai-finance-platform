@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { AlertCircle, X, ArrowRight, BarChart2 } from 'lucide-react';
-import type { AgentGoal, DashboardSpec, ClarificationQuestion } from '@sria/contracts';
+import type { AgentEvent, AgentGoal, AgentRunView, DashboardSpec, ClarificationQuestion } from '@sria/contracts';
 import { PromptComposer } from '../components/ai/PromptComposer';
 import { TemplateGallery, type DashboardTemplate } from '../components/ai/TemplateGallery';
 import { WorkflowProgressIndicator, type ProgressStep } from '../components/ai/WorkflowProgressIndicator';
@@ -28,6 +28,12 @@ interface WorkspacePageProps {
   comparisonMode: boolean;
   isLoading: boolean;
   currentStep: ProgressStep | null;
+  agentRun?: AgentRunView | null;
+  agentEvents?: AgentEvent[];
+  agentStreamMode?: 'sse' | 'polling' | 'idle';
+  onCancelRun?: (runId: string) => void;
+  onRetryRun?: (runId: string) => void;
+  onSubmitAgentClarification?: (runId: string, answer: string) => void;
   clarifications: ClarificationQuestion[] | null;
   understood?: { goal: AgentGoal; aiMode?: 'mock' | 'replay' | 'live'; modelId?: string } | null;
   errorMessage: string | null;
@@ -75,6 +81,12 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
   comparisonMode,
   isLoading,
   currentStep,
+  agentRun,
+  agentEvents = [],
+  agentStreamMode = 'idle',
+  onCancelRun,
+  onRetryRun,
+  onSubmitAgentClarification,
   clarifications,
   understood,
   errorMessage,
@@ -146,9 +158,19 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
 
           <PromptComposer onSubmit={onPromptSubmit} isLoading={isLoading} />
 
-          {currentStep && <WorkflowProgressIndicator currentStep={currentStep} />}
+          {(currentStep || agentRun || agentEvents.length > 0) && (
+            <WorkflowProgressIndicator
+              currentStep={currentStep}
+              run={agentRun}
+              events={agentEvents}
+              streamMode={agentStreamMode}
+              onCancel={onCancelRun}
+              onRetry={onRetryRun}
+              onSubmitClarification={onSubmitAgentClarification}
+            />
+          )}
 
-          {understood && <UnderstoodCard goal={understood.goal} aiMode={understood.aiMode} modelId={understood.modelId} />}
+          {understood && !agentRun?.goal && <UnderstoodCard goal={understood.goal} aiMode={understood.aiMode} modelId={understood.modelId} />}
 
           {errorMessage && (
             <div
@@ -185,9 +207,19 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
         </div>
       ) : (
         <div className="workspace-container animate-fade-in">
-          {currentStep && <WorkflowProgressIndicator currentStep={currentStep} />}
+          {(currentStep || agentRun || agentEvents.length > 0) && (
+            <WorkflowProgressIndicator
+              currentStep={currentStep}
+              run={agentRun}
+              events={agentEvents}
+              streamMode={agentStreamMode}
+              onCancel={onCancelRun}
+              onRetry={onRetryRun}
+              onSubmitClarification={onSubmitAgentClarification}
+            />
+          )}
 
-          {understood && (
+          {understood && !agentRun?.goal && (
             <div style={{ marginBottom: 18 }}>
               <UnderstoodCard goal={understood.goal} aiMode={understood.aiMode} modelId={understood.modelId} />
             </div>

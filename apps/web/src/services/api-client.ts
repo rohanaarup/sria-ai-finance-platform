@@ -10,14 +10,19 @@
  */
 
 import {
+  AgentEventSchema,
   AgentGoalSchema,
+  AgentRunViewSchema,
   BASELINE_METRIC_CATALOG,
   MetricCatalogEntrySchema,
   ProvenanceV2Schema,
   SYNTHETIC_FINANCE_RECORDS,
 } from '@sria/contracts';
 import type {
+  AgentEvent,
   AgentGoal,
+  AgentRunView,
+  RunBudget,
   MetricCatalogEntry,
   MetricVersion,
   DashboardRequest,
@@ -1180,119 +1185,8 @@ export class ApiClient {
     }
   }
 
-  /**
-   * Process a conversational follow-up request
-   */
-  static async processFollowUp(
-    prompt: string,
-    currentSpec: DashboardSpec
-  ): Promise<{
-    spec?: DashboardSpec;
-    reusedExistingData: boolean;
-    message: string;
-    type: 'PRESENTATION_ONLY' | 'DATA_CHANGING' | 'REFRESH' | 'UNSUPPORTED';
-    preferredChartMode?: 'bar' | 'line' | 'area' | 'donut';
-    explainRequested?: boolean;
-  }> {
-    const lower = prompt.toLowerCase().trim();
-
-    // 1. Guardrail / Unsupported
-    if (
-      lower.includes('predict') ||
-      lower.includes('forecast') ||
-      lower.includes('stock price') ||
-      lower.includes('ebitda') ||
-      lower.includes('drop') ||
-      lower.includes('delete from') ||
-      lower.includes('cash flow') ||
-      lower.includes('arr') ||
-      lower.includes('cogs')
-    ) {
-      return {
-        type: 'UNSUPPORTED',
-        reusedExistingData: true,
-        message:
-          'Unsupported follow-up: Predictive forecasting, unapproved metrics, and direct DB commands are blocked.',
-      };
-    }
-
-    // 2. Explanation request (deterministic summary of validated figures)
-    if (lower.includes('explain') || lower.includes('summarize') || lower.includes('why')) {
-      return {
-        type: 'PRESENTATION_ONLY',
-        reusedExistingData: true,
-        explainRequested: true,
-        message: 'Generated deterministic explanation from existing validated figures.',
-      };
-    }
-
-    // 3. Presentation Only (chart switches or rename)
-    if (
-      lower.includes('bar') ||
-      lower.includes('line') ||
-      lower.includes('area') ||
-      lower.includes('donut') ||
-      lower.includes('table') ||
-      lower.includes('rename') ||
-      lower.includes('title')
-    ) {
-      let targetType: 'bar_chart' | 'line_chart' | 'table' | undefined;
-      let preferredChartMode: 'bar' | 'line' | 'area' | 'donut' | undefined;
-      if (lower.includes('area')) {
-        targetType = 'line_chart';
-        preferredChartMode = 'area';
-      } else if (lower.includes('donut') || lower.includes('pie')) {
-        preferredChartMode = 'donut';
-      } else if (lower.includes('bar')) {
-        targetType = 'bar_chart';
-        preferredChartMode = 'bar';
-      } else if (lower.includes('line')) {
-        targetType = 'line_chart';
-        preferredChartMode = 'line';
-      } else if (lower.includes('table')) {
-        targetType = 'table';
-      }
-
-      let updatedTitle = currentSpec.title;
-      const quoted = prompt.match(/["']([^"']+)["']/);
-      if (quoted?.[1]) {
-        updatedTitle = quoted[1].trim();
-      } else {
-        const titleMatch = prompt.match(/(?:rename(?:\s+dashboard)?|title)\s*(?:to|as|=)?\s*[:=]?\s*(.+)$/i);
-        if (titleMatch?.[1] && titleMatch[1].trim().length > 0 && !titleMatch[1].toLowerCase().includes('this dashboard')) {
-          updatedTitle = titleMatch[1].trim();
-        }
-      }
-
-      const updatedWidgets = currentSpec.widgets.map((w) => {
-        if (targetType && (w.type === 'bar_chart' || w.type === 'line_chart')) {
-          return { ...w, type: targetType };
-        }
-        return w;
-      });
-
-      const updatedSpec: DashboardSpec = {
-        ...currentSpec,
-        title: updatedTitle,
-        widgets: updatedWidgets,
-      };
-
-      return {
-        type: 'PRESENTATION_ONLY',
-        spec: updatedSpec,
-        preferredChartMode,
-        reusedExistingData: true,
-        message: 'Presentation updated. Validated calculation figures reused without re-querying SAP.',
-      };
-    }
-
-    // 4. Data-Changing or Refresh -> Route through understand/execute flow
-    return {
-      type: 'DATA_CHANGING',
-      reusedExistingData: false,
-      message: 'Data scope change detected. Triggering fresh authorized retrieval.',
-    };
-  }
+  // Client-side follow-up keyword routing retired in G2-06 (G2-06.7):
+  // All follow-up requests route through StartRun -> RunEngine -> modify_dashboard / skills.
 
   // ─── Local Fallback for Seamless Offline Demo ───────────────────────────────
 
@@ -1473,5 +1367,156 @@ export class ApiClient {
       isSynthetic: true,
       provenanceV2,
     };
+  }
+
+  // ─── G2-05: Agent Runtime Run Inspector & SSE APIs ──────────────────────────
+
+  static async startAgentRun(input: {
+    prompt?: string;
+    request?: DashboardRequest;
+    currentSpec?: DashboardSpec;
+    idempotencyKey?: string;
+    budget?: Partial<RunBudget>;
+    useLlmPlanner?: boolean;
+    sync?: boolean;
+  }): Promise<AgentRunView> {
+    if (localOnly()) {
+      const prompt = input.prompt || input.request?.rawPrompt || 'Show revenue for company 1000 in 2026';
+      const u = await this._localMockUnderstand(prompt);
+      const req = input.request || u.resolvedRequest;
+      const exec = req ? this._localMockExecution(req) : null;
+      const now = new Date().toISOString();
+      const spec: DashboardSpec | null = req && exec
+        ? {
+            version: '1.0',
+            dashboardId: '00000000-0000-4000-8000-000000000001',
+            title: `Finance Overview: Company ${req.filters?.companyCode || '1000'} (FY ${req.filters?.fiscalYear || 2026})`,
+            description: `Generated in demo mode for "${prompt}"`,
+            organizationId: req.organizationId,
+            createdAt: now,
+            generatedBy: req.userId,
+            widgets: req.metricIds.map((m, i) => ({ id: `kpi-${i}`, type: 'kpi_card' as const, title: m, metricIds: [m] })),
+            results: exec.results,
+            dataProvenance: exec.results[0]!.provenance,
+            freshnessNotice: 'Source: Synthetic Demo Fixtures',
+          }
+        : null;
+      return AgentRunViewSchema.parse({
+        runId: `demo-${Date.now()}`,
+        state: u.status === 'CLARIFICATION_REQUIRED' ? 'AWAITING_USER' : u.status === 'REJECTED' ? 'COMPLETED' : 'COMPLETED',
+        promptDigest: prompt,
+        goal: (u.agentGoal as unknown as Record<string, unknown>) ?? null,
+        plan: null,
+        budget: { maxSteps: 8, maxToolCalls: 12, maxReplans: 2, toolTimeoutMs: 15000, runTimeoutMs: 120000, maxModelCalls: 10, maxTokens: 60000 },
+        usage: { steps: exec ? 1 : 0, toolCalls: exec ? 1 : 0, replans: 0, modelCalls: 1, tokens: 120, elapsedMs: 12 },
+        completionQuality: u.status === 'REJECTED' ? 'DECLINED' : 'FULL',
+        failureCode: null,
+        failureReason: null,
+        finalAnswer: exec
+          ? exec.results.map((r) => `${r.label}: ${r.formattedValue}`).join(', ')
+          : u.rejectionReason || 'Clarification required.',
+        dashboardSpec: spec as unknown as Record<string, unknown> | null,
+        steps: exec
+          ? [{
+              stepId: 'step-1',
+              stepNumber: 1,
+              revision: 0,
+              tool: 'get_finance_metrics',
+              purpose: 'Fetch finance metrics in demo mode.',
+              status: 'COMPLETED',
+              attempt: 1,
+              durationMs: 10,
+              errorCode: null,
+              errorMessage: null,
+              verdict: 'CONTINUE',
+              verdictReason: 'All expected metrics matched.',
+              outputDigest: null,
+            }]
+          : [],
+        revisions: [],
+        traceId: null,
+        startedAt: now,
+        finishedAt: now,
+      });
+    }
+
+    const res = await fetch(`${getBaseUrl()}/api/agent/StartRun`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...(input.prompt ? { prompt: input.prompt } : {}),
+        ...(input.request ? { requestJson: JSON.stringify(input.request) } : {}),
+        ...(input.currentSpec ? { currentSpecJson: JSON.stringify(input.currentSpec) } : {}),
+        ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
+        ...(input.budget ? { budgetJson: JSON.stringify(input.budget) } : {}),
+        ...(input.useLlmPlanner !== undefined ? { useLlmPlanner: input.useLlmPlanner } : {}),
+        ...(input.sync !== undefined ? { sync: input.sync } : {}),
+      }),
+    });
+    assertOk(res, 'StartRun');
+    const data = await res.json();
+    return AgentRunViewSchema.parse(JSON.parse(data.runJson));
+  }
+
+  static async getAgentRun(runId: string): Promise<AgentRunView> {
+    const encoded = encodeURIComponent(runId.replace(/'/g, "''"));
+    const res = await fetch(`${getBaseUrl()}/api/agent/GetRun(runId='${encoded}')`, {
+      method: 'GET',
+    });
+    assertOk(res, 'GetRun');
+    const data = await res.json();
+    return AgentRunViewSchema.parse(JSON.parse(data.runJson));
+  }
+
+  static async listAgentRuns(limit = 20): Promise<AgentRunView[]> {
+    const res = await fetch(`${getBaseUrl()}/api/agent/ListRuns(limit=${limit})`, {
+      method: 'GET',
+    });
+    assertOk(res, 'ListRuns');
+    const data = await res.json();
+    const arr = JSON.parse(data.runsJson) as unknown[];
+    return arr.map((item) => AgentRunViewSchema.parse(item));
+  }
+
+  static async cancelAgentRun(runId: string, reason = 'Cancelled by user'): Promise<AgentRunView> {
+    const res = await fetch(`${getBaseUrl()}/api/agent/CancelRun`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ runId, reason }),
+    });
+    assertOk(res, 'CancelRun');
+    const data = await res.json();
+    return AgentRunViewSchema.parse(JSON.parse(data.runJson));
+  }
+
+  static async provideAgentClarification(runId: string, clarification: string): Promise<AgentRunView> {
+    const res = await fetch(`${getBaseUrl()}/api/agent/ProvideClarification`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ runId, clarification }),
+    });
+    assertOk(res, 'ProvideClarification');
+    const data = await res.json();
+    return AgentRunViewSchema.parse(JSON.parse(data.runJson));
+  }
+
+  static async retryAgentRun(runId: string): Promise<AgentRunView> {
+    const res = await fetch(`${getBaseUrl()}/api/agent/RetryRun`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ runId }),
+    });
+    assertOk(res, 'RetryRun');
+    const data = await res.json();
+    return AgentRunViewSchema.parse(JSON.parse(data.runJson));
+  }
+
+  static getAgentEventsUrl(runId: string, lastEventId?: number): string {
+    const base = `${getBaseUrl()}/api/agent/runs/${encodeURIComponent(runId)}/events`;
+    return lastEventId && lastEventId > 0 ? `${base}?lastEventId=${lastEventId}` : base;
+  }
+
+  static parseAgentEvent(jsonText: string): AgentEvent {
+    return AgentEventSchema.parse(JSON.parse(jsonText));
   }
 }

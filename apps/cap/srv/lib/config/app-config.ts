@@ -48,6 +48,10 @@ const EnvSchema = z.object({
   AI_PRICE_IN_PER_MTOK: z.coerce.number().min(0).default(0),
   AI_PRICE_OUT_PER_MTOK: z.coerce.number().min(0).default(0),
   AGENT_GOAL: z.enum(['on', 'off']).default('on'),
+  AGENT_RUNTIME: z.enum(['on', 'off']).default('on'),
+  AGENT_INTERRUPTED_POLICY: z.enum(['resume', 'fail']).default('resume'),
+  AGENT_MAX_CONCURRENT_PER_USER: z.coerce.number().int().min(1).max(20).default(2),
+  AGENT_RATE_LIMIT_PER_MIN: z.coerce.number().int().min(1).max(600).default(30),
   AI_RUNTIME_API_KEY: z.string().min(1).optional(),
   AI_RUNTIME_ENDPOINT: z.string().url().optional(),
   AI_RUNTIME_MODEL: z.string().min(1).optional(),
@@ -85,6 +89,12 @@ export interface AppConfig {
   ai: { timeoutMs: number; maxRetries: number; maxTokensPerRun: number; maxTokensPerTenantDay: number; priceInPerMTok: number; priceOutPerMTok: number };
   /** AgentGoal understanding (G2-04); 'off' keeps the legacy keyword-intent path */
   agentGoal: boolean;
+  /** Plan-Act-Observe agent runtime (G2-05); 'off' delegates back to legacy orchestrator */
+  agentRuntime: boolean;
+  /** Decision D-10: 'resume' resumes retry-safe steps at boundary; 'fail' marks FAILED(INTERRUPTED) */
+  agentInterruptedPolicy: 'resume' | 'fail';
+  agentMaxConcurrentPerUser: number;
+  agentRateLimitPerMin: number;
   corsAllowedOrigins: string[];
   /** G2-01: semantic layer drives gate and formulas; 'off' = legacy hard-coded catalog (rollback). */
   semanticLayer: boolean;
@@ -166,6 +176,10 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     aiModels: { goal: e.AI_MODEL_GOAL ?? e.AI_RUNTIME_MODEL, planner: e.AI_MODEL_PLANNER ?? e.AI_RUNTIME_MODEL },
     ai: { timeoutMs: e.AI_TIMEOUT_MS, maxRetries: e.AI_MAX_RETRIES, maxTokensPerRun: e.AI_MAX_TOKENS_PER_RUN, maxTokensPerTenantDay: e.AI_MAX_TOKENS_PER_TENANT_DAY, priceInPerMTok: e.AI_PRICE_IN_PER_MTOK, priceOutPerMTok: e.AI_PRICE_OUT_PER_MTOK },
     agentGoal: e.AGENT_GOAL === 'on',
+    agentRuntime: e.AGENT_RUNTIME === 'on',
+    agentInterruptedPolicy: e.AGENT_INTERRUPTED_POLICY,
+    agentMaxConcurrentPerUser: e.AGENT_MAX_CONCURRENT_PER_USER,
+    agentRateLimitPerMin: e.AGENT_RATE_LIMIT_PER_MIN,
     corsAllowedOrigins,
     semanticLayer: e.SEMANTIC_LAYER === 'on',
     dataProduct: e.DATA_PRODUCT === 'on',

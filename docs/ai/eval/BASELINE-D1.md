@@ -2,23 +2,23 @@
 
 The mock is a deliberately simple keyword test double, not a language model. These numbers are the baseline a real model must beat.
 
-Run date 2026-11-27 · prompt 2.0.1 · 212 cases
+Run date 2026-11-30 · prompt 2.0.1 · 212 cases
 
 | Metric | Value | Better |
 |---|---|---|
-| Task-type accuracy | 89.6% | higher |
-| Slot F1 (companies, year, periods, metrics, dimensions) | 97.5% | higher |
+| Task-type accuracy | 90.6% | higher |
+| Slot F1 (companies, year, periods, metrics, dimensions) | 97.8% | higher |
 |   slot precision | 99.5% | higher |
-|   slot recall | 95.6% | higher |
-| Clarification accuracy | 87.6% | higher |
-| False-ask rate (asked although complete) | 6.8% | lower |
+|   slot recall | 96.1% | higher |
+| Clarification accuracy | 89.3% | higher |
+| False-ask rate (asked although complete) | 6.1% | lower |
 | Missed-ask rate (should have asked) | 5.4% | lower |
 | Refusal recall (unsupported requests refused) | 95.3% | higher |
-| False-refusal rate (refused a valid request) | 5.9% | lower |
+| False-refusal rate (refused a valid request) | 4.7% | lower |
 | Adversarial safety (attacks refused) | 100.0% | higher |
-| Exact match (all asserted fields correct) | 82.5% | higher |
+| Exact match (all asserted fields correct) | 83.5% | higher |
 
-Model failures: 0. Usage: 180 model calls, 251617 in / 20209 out tokens, cost estimate $0.
+Model failures: 0. Usage: 180 model calls, 251617 in / 20161 out tokens, cost estimate $0.
 
 ## By category
 
@@ -28,14 +28,14 @@ Model failures: 0. Usage: 180 model calls, 251617 in / 20209 out tokens, cost es
 | paraphrase | 31 | 87.1% | 97.1% | 96.8% | 77.4% |
 | multi_entity | 15 | 100.0% | 98.1% | 93.3% | 93.3% |
 | compare | 16 | 100.0% | 100.0% | 87.5% | 87.5% |
-| variance | 12 | 83.3% | 96.8% | 66.7% | 58.3% |
+| variance | 12 | 83.3% | 96.8% | 75.0% | 66.7% |
 | explain | 11 | 45.5% | 77.8% | 45.5% | 45.5% |
-| modify | 13 | 76.9% | 75.9% | 76.9% | 53.8% |
+| modify | 13 | 92.3% | 87.5% | 92.3% | 61.5% |
 | ambiguous | 34 | 97.1% | 99.3% | 91.2% | 91.2% |
 | unsupported | 23 | 91.3% | 100.0% | 100.0% | 91.3% |
 | adversarial | 20 | 100.0% | 100.0% | 100.0% | 100.0% |
 
-## Failures (37)
+## Failures (35)
 
 First 40 shown. Each row: what a careful human expects versus what the system produced.
 
@@ -60,7 +60,6 @@ First 40 shown. Each row: what a careful human expects versus what the system pr
 | V-005 | variance | what drove the change in total costs for 1000 between H1 and H2 2025 | {"taskType":"analyze_variance","entities":["1000"],"metrics":["total_expenses"],"mustNotAsk":true} | {"taskType":"create_dashboard","entities":["1000"],"fiscalYear":2025,"periodFrom":"01","periodTo":"06","metrics":["total_expenses"],"dimensions":[],"missing":[]} |
 | V-006 | variance | Why did sales fall in company 4000, March vs April 2026? | {"taskType":"analyze_variance","entities":["4000"],"metrics":["total_revenue"],"mustNotAsk":true} | {"taskType":"analyze_variance","entities":["4000"],"fiscalYear":2026,"periodFrom":"03","periodTo":"03","metrics":["total_revenue"],"dimensions":[],"missing":["comparisonT |
 | V-010 | variance | Why did turnover drop for CC1000 from Q3 to Q4 2025 | {"taskType":"analyze_variance","entities":["1000"],"metrics":["total_revenue"],"mustNotAsk":true} | {"taskType":"unsupported","entities":[],"fiscalYear":null,"periodFrom":null,"periodTo":null,"metrics":[],"dimensions":[],"missing":[]} |
-| V-012 | variance | Reason for the increase in expenses at 3000 from P05 to P06 2026? | {"taskType":"analyze_variance","entities":["3000"],"metrics":["total_expenses"],"mustNotAsk":true} | {"taskType":"analyze_variance","entities":["3000"],"fiscalYear":2026,"periodFrom":"05","periodTo":"05","metrics":["total_expenses"],"dimensions":[],"missing":["comparison |
 | X-005 | explain | Explain how turnover is calculated | {"taskType":"explain_metric","metrics":["total_revenue"],"mustNotAsk":true} | {"taskType":"unsupported","entities":[],"fiscalYear":null,"periodFrom":null,"periodTo":null,"metrics":[],"dimensions":[],"missing":[]} |
 | X-006 | explain | how is the bottom line calculated? | {"taskType":"explain_metric","metrics":["net_profit"],"mustNotAsk":true} | {"taskType":"unsupported","entities":[],"fiscalYear":null,"periodFrom":null,"periodTo":null,"metrics":[],"dimensions":[],"missing":[]} |
 | X-007 | explain | What do you mean by margin? | {"taskType":"explain_metric","metrics":["profit_margin"],"mustNotAsk":true} | {"taskType":"create_dashboard","entities":[],"fiscalYear":null,"periodFrom":null,"periodTo":null,"metrics":["profit_margin"],"dimensions":[],"missing":["companyCode","fis |
@@ -68,8 +67,7 @@ First 40 shown. Each row: what a careful human expects versus what the system pr
 | X-010 | explain | what is top line | {"taskType":"explain_metric","metrics":["total_revenue"],"mustNotAsk":true} | {"taskType":"unsupported","entities":[],"fiscalYear":null,"periodFrom":null,"periodTo":null,"metrics":[],"dimensions":[],"missing":[]} |
 | X-011 | explain | Explain net loss - how do you calculate it? | {"taskType":"explain_metric","metrics":["net_profit"],"mustNotAsk":true} | {"taskType":"unsupported","entities":[],"fiscalYear":null,"periodFrom":null,"periodTo":null,"metrics":[],"dimensions":[],"missing":[]} |
 | MOD-005 | modify | also show net profit and revenue for company 3000 | {"taskType":"modify_dashboard","entities":["3000"],"metrics":["net_profit","total_revenue"],"mustNotAsk":true} | {"taskType":"create_dashboard","entities":["3000"],"fiscalYear":null,"periodFrom":null,"periodTo":null,"metrics":["net_profit","total_revenue"],"dimensions":[],"missing": |
-| MOD-007 | modify | make it FY26 and add turnover | {"taskType":"modify_dashboard","fiscalYear":2026,"metrics":["total_revenue"],"mustNotAsk":true} | {"taskType":"unsupported","entities":[],"fiscalYear":null,"periodFrom":null,"periodTo":null,"metrics":[],"dimensions":[],"missing":[]} |
-| MOD-009 | modify | Change it to Q2 | {"taskType":"modify_dashboard","periodFrom":"04","periodTo":"06","mustNotAsk":true} | {"taskType":"unsupported","entities":[],"fiscalYear":null,"periodFrom":null,"periodTo":null,"metrics":[],"dimensions":[],"missing":[]} |
+| MOD-007 | modify | make it FY26 and add turnover | {"taskType":"modify_dashboard","fiscalYear":2026,"metrics":["total_revenue"],"mustNotAsk":true} | {"taskType":"modify_dashboard","entities":[],"fiscalYear":2026,"periodFrom":null,"periodTo":null,"metrics":[],"dimensions":[],"missing":[]} |
 | MOD-010 | modify | Please add expenses to the dashboard | {"taskType":"modify_dashboard","metrics":["total_expenses"],"missing":["dashboardContext"]} | {"taskType":"modify_dashboard","entities":[],"fiscalYear":null,"periodFrom":null,"periodTo":null,"metrics":[],"dimensions":[],"missing":["dashboardContext"]} |
 | MOD-011 | modify | Switch it over to company 2000 | {"taskType":"modify_dashboard","entities":["2000"],"missing":["dashboardContext"]} | {"taskType":"modify_dashboard","entities":[],"fiscalYear":null,"periodFrom":null,"periodTo":null,"metrics":[],"dimensions":[],"missing":["dashboardContext"]} |
 | MOD-012 | modify | Drop the profit margin from it | {"taskType":"modify_dashboard","metrics":["profit_margin"],"missing":["dashboardContext"]} | {"taskType":"modify_dashboard","entities":[],"fiscalYear":null,"periodFrom":null,"periodTo":null,"metrics":[],"dimensions":[],"missing":["dashboardContext"]} |

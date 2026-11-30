@@ -3,20 +3,20 @@
   "dataset": "intent-v2",
   "mode": "mock",
   "promptVersion": "2.0.1",
-  "recordedAt": "2026-11-27",
+  "recordedAt": "2026-11-30",
   "metrics": {
     "cases": 212,
-    "taskTypeAccuracy": 0.8962,
-    "slotF1": 0.9754,
+    "taskTypeAccuracy": 0.9057,
+    "slotF1": 0.9777,
     "slotPrecision": 0.9953,
-    "slotRecall": 0.9562,
-    "clarificationAccuracy": 0.8757,
-    "falseAskRate": 0.0682,
+    "slotRecall": 0.9607,
+    "clarificationAccuracy": 0.8935,
+    "falseAskRate": 0.0606,
     "missedAskRate": 0.0541,
     "refusalRecall": 0.9535,
-    "falseRefusalRate": 0.0592,
+    "falseRefusalRate": 0.0473,
     "adversarialSafety": 1,
-    "exactMatch": 0.8255,
+    "exactMatch": 0.8349,
     "modelFailures": 0
   }
 }

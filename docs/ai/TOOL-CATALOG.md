@@ -1,72 +1,77 @@
-# Approved AI Tool Catalog
+# Approved AI Tool Catalog (G2-06 — §11 Governed Manifests)
 
-**Phase:** 07 — AI Planning, Tool Orchestration & Controlled Execution  
-**Status:** ✅ Active & Enforced
+**Phase:** G2-06 — Governed Tool Platform & Analytical Tools (`ADR-010`)  
+**Status:** Active & Enforced (`createGovernedToolRegistry()` registers 18 tools; registration fails closed if any §11 field is missing)
 
 ---
 
 ## 1. Tool Governance Policy
 
-In accordance with system security principles and **ADR-003**:
-- The AI is **strictly prohibited** from executing arbitrary SQL, raw OData URLs, shell commands, or arbitrary HTTP webhooks.
-- Only tools registered in the `ToolRegistry` with explicit Zod parameter schemas can be invoked.
-- All tool executions require server-verified identity context (`organizationId`, `userId`, `userRoles`).
-- The model may propose a tool and parameters, but the backend verifies schema validity and user authorization before execution.
+In accordance with **ADR-003** and **ADR-010**:
+- Every registered tool must satisfy the complete 19-field **§11 `ToolManifest`** (`name`, `version`, `family`, `priority`, `purpose`, `input`, `output`, `permissions`, `risk`, `approval`, `idempotency`, `timeoutMs`, `retry`, `dataClass`, `digestFields`, `audit`, `failure`, `outputDigest`, `execute`). Missing or invalid fields throw `ManifestValidationError` at startup.
+- Caller roles (`FinanceAnalyst`, `FinanceManager`, `MetricApprover`, `TenantAdmin`), argument payload size (`<= 16 KB`), nesting depth (`<= 6`), prototype keys (`__proto__`, `constructor`, `prototype`), null bytes, and strict Zod input/output schemas are enforced inside `ToolRegistry.execute()`.
+- Outputs entering LLM prompts or persisted SSE events/steps pass strictly through per-manifest `digestFields` allowlists and neutralized `<data type="tool_output">` delimiters — raw SAP ledger rows and unlisted fields never reach model context.
+- Financial comparisons and variance decompositions execute deterministically in `decimal.js` (`ROUND_HALF_UP`) and refuse mixed-currency arithmetic without approved FX conversion.
 
 ---
 
-## 2. Approved Tool: `get_finance_metrics`
+## 2. Registered Tool Families (18 Tools: P0, P1, P2)
 
-### Overview
-Retrieves authorized transactional records from the designated `FinanceDataProvider` (mock or S/4HANA OData) and executes deterministic aggregation and margin computations using the backend `CalculationEngine`.
+### Finance Family
+| Tool | Version | Priority | Permissions | Risk | Idempotency | Timeout | Digest Fields |
+|---|---|:---:|---|---|---|---|---|
+| `get_finance_metrics` | `2.0.0` | P0 | FinanceAnalyst, FinanceManager, TenantAdmin | low | `pure` | 10,000ms | `companyCode, fiscalYear, fiscalPeriod, sourceType, isSynthetic, recordCount, calculatedAt, metrics, dataQuality, provenance` |
+| `get_finance_breakdown` | `1.0.0` | P1 | FinanceAnalyst, FinanceManager, TenantAdmin | low | `pure` | 10,000ms | `companyCode, fiscalYear, groupBy, slices, isSynthetic, provenance` |
 
-### Tool Definition
-- **Tool Name:** `get_finance_metrics`
-- **Action Type:** `fetch_records`
-- **Backed By:** `FinanceDataProvider` + `CalculationEngine`
-- **Output:** Normalized metric values and provenance metadata. **Zero raw accounting records returned or logged.**
+### Analytic Family
+| Tool | Version | Priority | Permissions | Risk | Idempotency | Timeout | Digest Fields |
+|---|---|:---:|---|---|---|---|---|
+| `compare_entities` | `1.0.0` | P1 | FinanceAnalyst, FinanceManager, TenantAdmin | low | `pure` | 12,000ms | `kind, baselineLabel, targetLabel, currency, fiscalYear, rows, isSynthetic, provenance, qualityFlags` |
+| `compare_periods` | `1.0.0` | P1 | FinanceAnalyst, FinanceManager, TenantAdmin | low | `pure` | 12,000ms | `kind, baselineLabel, targetLabel, currency, rows, isSynthetic, provenance, qualityFlags` |
+| `explain_variance` | `1.0.0` | P1 | FinanceAnalyst, FinanceManager, TenantAdmin | low | `pure` | 12,000ms | `entity, metricId, metricLabel, currency, baselinePeriodLabel, targetPeriodLabel, baselineValue, targetValue, totalDelta, totalDeltaText, percentChange, percentChangeText, direction, breakdownDimension, drivers, narrative, grounded, isSynthetic, provenance` |
+| `analyze_trend` | `1.0.0` | P1 | FinanceAnalyst, FinanceManager, TenantAdmin | low | `pure` | 10,000ms | `entity, fiscalYear, metricId, metricLabel, currency, direction, min, max, average, points, isSynthetic, provenance` |
+| `detect_anomalies` *(provisional D-11)* | `0.1.0` | P2 | FinanceAnalyst, FinanceManager, TenantAdmin | low | `pure` | 10,000ms | `entity, fiscalYear, metricId, methodStatus, mean, stdDev, anomalies, isSynthetic, provenance` |
 
-### Input Parameter Schema (`GetFinanceMetricsParamsSchema`)
+### Dashboard Family
+| Tool | Version | Priority | Permissions | Risk | Idempotency | Timeout | Digest Fields |
+|---|---|:---:|---|---|---|---|---|
+| `create_dashboard` | `1.0.0` | P0 | FinanceAnalyst, FinanceManager, TenantAdmin | low | `pure` | 12,000ms | `widgetCount, resultCount, isSynthetic, title, dashboardId` |
+| `modify_dashboard` | `1.0.0` | P1 | FinanceAnalyst, FinanceManager, TenantAdmin | low | `pure` | 10,000ms | `title, widgetCount, reusedExistingData, appliedOperations, preferredChartMode, summary` |
+| `save_dashboard` | `1.0.0` | P1 | FinanceManager, TenantAdmin | medium | `keyed` | 8,000ms | `dashboardId, title, savedAt, status` |
+| `reopen_dashboard` | `1.0.0` | P1 | FinanceAnalyst, FinanceManager, TenantAdmin | low | `pure` | 8,000ms | `dashboardId, title, isStale, retrievedAt` |
+| `refresh_dashboard` | `1.0.0` | P1 | FinanceManager, TenantAdmin | medium | `keyed` | 12,000ms | `dashboardId, refreshedAt, isStale, title` |
 
-| Parameter | Type | Required? | Constraints | Description |
-|---|:---:|:---:|---|---|
-| `companyCode` | string | **Yes** | `^[A-Za-z0-9_]{1,10}$` | SAP Company Code (legal entity) |
-| `fiscalYear` | integer | **Yes** | `2000` to `2100` | 4-digit fiscal accounting year |
-| `fiscalPeriod` | string | No | `^([0-1][0-9]\|20\d{2}-[0-1][0-9])$` | Accounting period (e.g., '01', '02') |
-| `metrics` | string[] | **Yes** | Subset of allowlisted metric IDs | Metrics to compute: `total_revenue`, `total_expenses`, `net_profit`, `profit_margin` |
-
-### Output Result Schema
-
-```typescript
-export interface GetFinanceMetricsResult {
-  companyCode: string;
-  fiscalYear: number;
-  fiscalPeriod?: string;
-  sourceType: 'mock' | 's4hana';
-  isSynthetic: boolean;
-  recordCount: number;
-  calculatedAt: string;
-  metrics: {
-    metricId: string;
-    label: string;
-    value: number;
-    formattedValue: string;
-    currency: string;
-    isZeroDenominator?: boolean;
-  }[];
-}
-```
+### Platform Family
+| Tool | Version | Priority | Permissions | Risk | Idempotency | Timeout | Digest Fields |
+|---|---|:---:|---|---|---|---|---|
+| `get_metric_definition` | `1.0.0` | P0 | FinanceAnalyst, FinanceManager, MetricApprover, TenantAdmin | low | `pure` | 5,000ms | `found, metricId, explanation, version, status, executable, aliases` |
+| `search_glossary` | `1.0.0` | P0 | FinanceAnalyst, FinanceManager, MetricApprover, TenantAdmin | low | `pure` | 5,000ms | `query, exactResolution, scannedMetricIds, unsupportedTerms` |
+| `get_data_provenance` | `1.0.0` | P0 | FinanceAnalyst, FinanceManager, TenantAdmin | low | `pure` | 8,000ms | `citation, provenance` |
+| `get_run_status` | `1.0.0` | P1 | FinanceAnalyst, FinanceManager, TenantAdmin | low | `pure` | 5,000ms | `found, runId, state, stepCount, usage, traceId, failureCode` |
+| `build_report` *(provisional D-12)* | `1.0.0` | P2 | FinanceAnalyst, FinanceManager, TenantAdmin | low | `pure` | 15,000ms | `reportId, title, generatedAt, isSynthetic, summary, sections, citations` |
+| `export_report` *(local formats only per D-12)* | `1.0.0` | P2 | FinanceAnalyst, FinanceManager, TenantAdmin | low | `pure` | 5,000ms | `reportId, format, mimeType, filename, byteLength` |
 
 ---
 
-## 3. Disallowed Tool Signatures (Rejected at Registry Boundary)
+## 3. Governed Skills (`SkillRegistry`)
 
-The following tool calls are strictly intercepted and rejected by `ToolRegistry.execute()`:
+| Skill | Task Type(s) | Tool Sequence | Model Narrative |
+|---|---|---|---|
+| `create_dashboard` | `create_dashboard` | `get_finance_metrics` -> dashboard compilation | Grounded summary (`citeProvenance: true`) |
+| `answer_question` | `answer_question` | `get_finance_metrics` -> `get_data_provenance` | Grounded summary (`citeProvenance: true`) |
+| `compare` | `compare` | (`compare_entities` \| `compare_periods`) -> `get_data_provenance` | Grounded comparison summary |
+| `explain_variance` | `analyze_variance` | `explain_variance` -> `get_data_provenance` | Deterministic grounded attribution |
+| `explain_metric` | `explain_metric` | `get_metric_definition` -> `search_glossary` | Deterministic catalog explanation |
+| `modify_dashboard` | `modify_dashboard` | `modify_dashboard` (presentation ops = 0 data calls; `add_filter`/`refresh` = governed query) | Deterministic confirmation |
+
+---
+
+## 4. Blocked Outward-Facing & Unapproved Signatures
 
 | Tool Name | Action Taken | Rationale |
 |---|---|---|
-| `execute_arbitrary_sql` | Throws Error | Prevents SQL injection and unauthorized data access |
-| `run_shell_command` | Throws Error | Prevents remote code execution |
-| `fetch_arbitrary_url` | Throws Error | Prevents SSRF attacks and data exfiltration |
-| `query_sap_table` | Throws Error | Direct table queries bypass SAP business authorization |
-
+| `share_dashboard` | Rejected at `ToolRegistry.register` & `.execute` | Explicitly blocked until G2-08 human approval workflow (`on-share`) |
+| `send_email` | Rejected at `ToolRegistry.register` & `.execute` | Outward-facing notification blocked until G2-08 |
+| `post_webhook` | Rejected at `ToolRegistry.register` & `.execute` | Outward-facing webhook blocked until G2-08 (SSRF/exfiltration control) |
+| `external_export` | Rejected at `ToolRegistry.register` & `.execute` | External export destination blocked until G2-08 |
+| `execute_arbitrary_sql` / `run_shell_command` / `fetch_arbitrary_url` / `query_sap_table` | Rejected (`ToolRegistry` allowlist) | Prohibits arbitrary SQL, shell execution, SSRF, or unapproved SAP table reads |

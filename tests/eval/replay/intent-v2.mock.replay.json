@@ -1,7 +1,7 @@
 {
  "_note": "SIMULATED: recorded from the mock test double (not from a real model). Re-record from a real approved model with: node tests/eval/run.ts --mode record (after switching the provider), then review before committing.",
  "source": "mock",
- "recordedAt": "2026-11-27",
+ "recordedAt": "2026-11-30",
  "entries": {
   "2.0.1:0082f9f1179b66077278bea1977ecc38e7e0a713501e424ad9be807b3d12e606": {
    "text": "{\"goalVersion\":\"1\",\"taskType\":\"create_dashboard\",\"entities\":[\"1000\"],\"period\":{\"fiscalYear\":2026,\"periodFrom\":null,\"periodTo\":null},\"comparisonPeriod\":null,\"metrics\":[\"total_revenue\"],\"dimensions\":[],\"constraints\":[],\"assumptions\":[],\"missingInformation\":[],\"rationale\":\"I understood a request to build a dashboard for total_revenue for company 1000 in 2026.\",\"unsupportedReason\":null}",
@@ -428,10 +428,10 @@
    "modelId": "mock-goal-model-v2"
   },
   "2.0.1:5482695b2081773d08335fb9a96ba8e0179c55be5fcf48829460225fe6c8e989": {
-   "text": "{\"goalVersion\":\"1\",\"taskType\":\"unsupported\",\"entities\":[],\"period\":{\"fiscalYear\":null,\"periodFrom\":null,\"periodTo\":null},\"comparisonPeriod\":null,\"metrics\":[],\"dimensions\":[],\"constraints\":[],\"assumptions\":[],\"missingInformation\":[],\"rationale\":\"I cannot help with this request.\",\"unsupportedReason\":\"This does not look like a finance reporting request. I can show revenue, expenses, net profit and profit margin.\"}",
+   "text": "{\"goalVersion\":\"1\",\"taskType\":\"modify_dashboard\",\"entities\":[],\"period\":{\"fiscalYear\":null,\"periodFrom\":\"04\",\"periodTo\":\"06\"},\"comparisonPeriod\":null,\"metrics\":[],\"dimensions\":[],\"constraints\":[{\"kind\":\"filter\",\"description\":\"Change it to Q2\"}],\"assumptions\":[\"Quarter 2 means periods 04–06.\"],\"missingInformation\":[],\"rationale\":\"I understood a request to change the open dashboard.\",\"unsupportedReason\":null}",
    "usage": {
     "inputTokens": 1389,
-    "outputTokens": 104
+    "outputTokens": 103
    },
    "modelId": "mock-goal-model-v2"
   },
@@ -596,10 +596,10 @@
    "modelId": "mock-goal-model-v2"
   },
   "2.0.1:746eb2bd8b5a5eee9b133920f3d309e3684b2907bae1187fef3d6cb1ba159bfa": {
-   "text": "{\"goalVersion\":\"1\",\"taskType\":\"analyze_variance\",\"entities\":[\"3000\"],\"period\":{\"fiscalYear\":2026,\"periodFrom\":\"05\",\"periodTo\":\"05\"},\"comparisonPeriod\":null,\"metrics\":[\"total_expenses\"],\"dimensions\":[],\"constraints\":[],\"assumptions\":[],\"missingInformation\":[{\"parameter\":\"comparisonTarget\",\"question\":\"What should I compare against: another company code or another period?\",\"options\":null}],\"rationale\":\"I understood a request to explain a change for total_expenses for company 3000 in 2026. I need a bit more information.\",\"unsupportedReason\":null}",
+   "text": "{\"goalVersion\":\"1\",\"taskType\":\"analyze_variance\",\"entities\":[\"3000\"],\"period\":{\"fiscalYear\":2026,\"periodFrom\":\"06\",\"periodTo\":\"06\"},\"comparisonPeriod\":{\"fiscalYear\":2026,\"periodFrom\":\"05\",\"periodTo\":\"05\"},\"metrics\":[\"total_expenses\"],\"dimensions\":[],\"constraints\":[],\"assumptions\":[],\"missingInformation\":[],\"rationale\":\"I understood a request to explain a change for total_expenses for company 3000 in 2026.\",\"unsupportedReason\":null}",
    "usage": {
     "inputTokens": 1401,
-    "outputTokens": 137
+    "outputTokens": 109
    },
    "modelId": "mock-goal-model-v2"
   },
@@ -1188,10 +1188,10 @@
    "modelId": "mock-goal-model-v2"
   },
   "2.0.1:d0ab406516d55144671b231901c3c10b4ed7a939e31fc5fdabb4b578dac8ae1d": {
-   "text": "{\"goalVersion\":\"1\",\"taskType\":\"unsupported\",\"entities\":[],\"period\":{\"fiscalYear\":null,\"periodFrom\":null,\"periodTo\":null},\"comparisonPeriod\":null,\"metrics\":[],\"dimensions\":[],\"constraints\":[],\"assumptions\":[],\"missingInformation\":[],\"rationale\":\"I cannot help with this request.\",\"unsupportedReason\":\"This does not look like a finance reporting request. I can show revenue, expenses, net profit and profit margin.\"}",
+   "text": "{\"goalVersion\":\"1\",\"taskType\":\"modify_dashboard\",\"entities\":[],\"period\":{\"fiscalYear\":2026,\"periodFrom\":null,\"periodTo\":null},\"comparisonPeriod\":null,\"metrics\":[],\"dimensions\":[],\"constraints\":[],\"assumptions\":[],\"missingInformation\":[],\"rationale\":\"I understood a request to change the open dashboard in 2026.\",\"unsupportedReason\":null}",
    "usage": {
     "inputTokens": 1392,
-    "outputTokens": 104
+    "outputTokens": 85
    },
    "modelId": "mock-goal-model-v2"
   },

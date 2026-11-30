@@ -1,5 +1,7 @@
 import React from 'react';
 import { Check, Loader2 } from 'lucide-react';
+import type { AgentEvent, AgentRunView } from '@sria/contracts';
+import { RunTimeline } from '../agent/RunTimeline';
 
 export type ProgressStep =
   | 'INTERPRETING'
@@ -9,7 +11,13 @@ export type ProgressStep =
   | 'COMPILING';
 
 interface WorkflowProgressIndicatorProps {
-  currentStep: ProgressStep | null;
+  currentStep?: ProgressStep | null;
+  run?: AgentRunView | null;
+  events?: AgentEvent[];
+  streamMode?: 'sse' | 'polling' | 'idle';
+  onCancel?: (runId: string) => void;
+  onRetry?: (runId: string) => void;
+  onSubmitClarification?: (runId: string, answer: string) => void;
 }
 
 const STEPS: { id: ProgressStep; label: string; desc: string }[] = [
@@ -22,7 +30,27 @@ const STEPS: { id: ProgressStep; label: string; desc: string }[] = [
 
 export const WorkflowProgressIndicator: React.FC<WorkflowProgressIndicatorProps> = ({
   currentStep,
+  run,
+  events = [],
+  streamMode = 'idle',
+  onCancel,
+  onRetry,
+  onSubmitClarification,
 }) => {
+  // G2-05: Prefer server-driven Run Inspector timeline whenever an AgentRun or event stream exists.
+  if (run || events.length > 0) {
+    return (
+      <RunTimeline
+        run={run ?? null}
+        events={events}
+        streamMode={streamMode}
+        onCancel={onCancel}
+        onRetry={onRetry}
+        onSubmitClarification={onSubmitClarification}
+      />
+    );
+  }
+
   if (!currentStep) return null;
 
   const currentIdx = STEPS.findIndex((s) => s.id === currentStep);

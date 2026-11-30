@@ -1,11 +1,13 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { toast } from 'sonner';
+import { DashboardSpecSchema } from '@sria/contracts';
 import type { AgentGoal, DashboardSpec, ClarificationQuestion, MetricResult, MetricId } from '@sria/contracts';
 import type { AppNavView } from '../components/layout/AppShell';
 import type { ProgressStep } from '../components/ai/WorkflowProgressIndicator';
 import type { DashboardTemplate } from '../components/ai/TemplateGallery';
 import type { VisibleSections } from '../components/dashboard/DashboardToolbar';
 import type { SavedDashboardSummary } from '../pages/MyDashboardsPage';
+import { useAgentRun } from './useAgentRun';
 import {
   ApiClient,
   buildSpecDataProvenance,
@@ -16,7 +18,6 @@ import {
   type SystemHealthStatus,
 } from '../services/api-client';
 import {
-  buildExecutiveNarrative,
   exportSpecAsCsv,
   exportSpecAsJson,
 } from '../services/dashboard-intelligence';
@@ -130,6 +131,10 @@ export function useFinanceWorkspace() {
   const [buSlices, setBuSlices] = useState<BusinessUnitSlice[]>([]);
   const [comparisonData, setComparisonData] = useState<CompanyComparisonPoint[] | undefined>(undefined);
   const [comparisonMode, setComparisonMode] = useState(false);
+
+  const agent = useAgentRun();
+  const appliedRunIdRef = useRef<string | null>(null);
+  const activeRunOptionsRef = useRef<{ compareEntities?: boolean }>({});
 
   const [isLoading, setIsLoading] = useState(false);
   const [currentStep, setCurrentStep] = useState<ProgressStep | null>(null);
@@ -257,6 +262,83 @@ export function useFinanceWorkspace() {
     return `Finance Dashboard: Company ${companyCode} (FY ${fiscalYear})`;
   };
 
+  // Apply completed AgentRun dashboardSpec reactively from server events / state
+  useEffect(() => {
+    const r = agent.run;
+    if (!r) return;
+
+    if (r.goal) {
+      setUnderstood({ goal: r.goal as unknown as AgentGoal });
+    }
+
+    if (r.state === 'FAILED') {
+      setErrorMessage(r.failureReason || 'Agent run failed.');
+      setIsLoading(false);
+      return;
+    }
+
+    if (r.state === 'CANCELLED') {
+      setIsLoading(false);
+      return;
+    }
+
+    if (r.state === 'AWAITING_USER') {
+      setIsLoading(false);
+      return;
+    }
+
+    if (r.state === 'COMPLETED' && appliedRunIdRef.current !== r.runId) {
+      appliedRunIdRef.current = r.runId;
+      setIsLoading(false);
+
+      if (r.dashboardSpec) {
+        try {
+          const compiled = DashboardSpecSchema.parse(r.dashboardSpec);
+          const modifyResult = r.artifacts?.['modifyResult'] as
+            | {
+                reusedExistingData?: boolean;
+                preferredChartMode?: 'bar' | 'line' | 'area' | 'donut';
+                summary?: string;
+              }
+            | undefined;
+
+          if (modifyResult?.reusedExistingData) {
+            setCurrentSpec(compiled);
+            if (modifyResult.preferredChartMode) {
+              setPreferredChartMode(modifyResult.preferredChartMode);
+            }
+            setHasUnsavedChanges(true);
+            toast.success(modifyResult.summary || 'Dashboard presentation updated via governed runtime.');
+          } else {
+            const filters = compiled.dataProvenance?.appliedFilters || {};
+            const companyCode = String(filters['companyCode'] || '1000');
+            const fiscalYear = Number(filters['fiscalYear'] || 2026);
+            const periodFrom = filters['periodFrom'] ? String(filters['periodFrom']) : undefined;
+            const metricIds = (compiled.results ?? []).map((m) => m.metricId);
+            const wantsComparison = Boolean(activeRunOptionsRef.current.compareEntities);
+
+            void loadSupplementalBreakdowns(companyCode, fiscalYear, periodFrom, metricIds, wantsComparison);
+            setCurrentSpec(compiled);
+            setComparisonMode(wantsComparison);
+            setPreferredChartMode(modifyResult?.preferredChartMode);
+            setIsStale(false);
+            setActiveDashboardDbId(null);
+            setHasUnsavedChanges(true);
+            recordRecent(compiled, wantsComparison);
+            setCurrentView('canvas');
+            toast.success(modifyResult?.summary || 'Dashboard compiled from verified SAP metrics');
+          }
+        } catch (err) {
+          setErrorMessage((err as Error).message);
+        }
+      } else if (r.completionQuality === 'DECLINED' && r.finalAnswer) {
+        setErrorMessage(r.finalAnswer);
+      } else if (r.finalAnswer) {
+        setExplanationNote(r.finalAnswer);
+      }
+    }
+  }, [agent.run, loadSupplementalBreakdowns, recordRecent]);
+
   const handlePromptSubmit = async (
     promptText: string,
     options?: { compareEntities?: boolean }
@@ -267,109 +349,15 @@ export function useFinanceWorkspace() {
     setExplanationNote(null);
     setUnderstood(null);
     setPendingPrompt(promptText);
-
-    const wantsComparison =
-      Boolean(options?.compareEntities) ||
-      (promptText.toLowerCase().includes('compare') &&
-        promptText.includes('1000') &&
-        promptText.includes('2000'));
+    activeRunOptionsRef.current = { compareEntities: options?.compareEntities };
+    appliedRunIdRef.current = null;
 
     try {
-      setCurrentStep('INTERPRETING');
-      const understand = await ApiClient.understandPrompt(promptText);
-      setUnderstood(
-        understand.agentGoal
-          ? { goal: understand.agentGoal, aiMode: understand.aiMode, modelId: understand.modelId }
-          : null
-      );
-
-      if (understand.status === 'CLARIFICATION_REQUIRED' && understand.clarifications) {
-        setClarifications(understand.clarifications);
-        setIsLoading(false);
-        setCurrentStep(null);
-        return;
-      }
-
-      if (understand.status === 'REJECTED') {
-        const msg = understand.rejectionReason || 'Request rejected by metric governance.';
-        setErrorMessage(msg);
-        toast.error(msg);
-        setIsLoading(false);
-        setCurrentStep(null);
-        return;
-      }
-
-      setCurrentStep('PLANNING');
-      const resolved = understand.resolvedRequest!;
-      const companyCode = resolved.filters?.companyCode || '1000';
-      const fiscalYear = resolved.filters?.fiscalYear || 2026;
-      const periodFrom = resolved.filters?.periodFrom;
-      const requestedMetrics = resolved.metricIds;
-
-      setCurrentStep('RETRIEVING_DATA');
-      const execResult = await ApiClient.executeRequest(resolved);
-
-      setCurrentStep('CALCULATING');
-      await loadSupplementalBreakdowns(
-        companyCode,
-        fiscalYear,
-        periodFrom,
-        requestedMetrics,
-        wantsComparison
-      );
-
-      setCurrentStep('COMPILING');
-      const dashboardTitle = buildTitleForMetrics(
-        requestedMetrics,
-        companyCode,
-        fiscalYear,
-        wantsComparison
-      );
-
-      const widgets: DashboardSpec['widgets'] = [
-        ...requestedMetrics.map((m, idx) => ({
-          id: `kpi-${idx}`,
-          type: 'kpi_card' as const,
-          title: m,
-          metricIds: [m],
-        })),
-        ...(requestedMetrics.length >= 2
-          ? [{ id: 'chart-1', type: 'bar_chart' as const, title: 'Comparative Aggregates', metricIds: requestedMetrics }]
-          : []),
-        { id: 'chart-2', type: 'line_chart' as const, title: 'Period Trend Analysis', metricIds: requestedMetrics },
-        { id: 'table-1', type: 'table' as const, title: 'Accounting Ledger Breakdown', metricIds: requestedMetrics },
-      ];
-
-      const newSpec: DashboardSpec = {
-        version: '1.0',
-        dashboardId: crypto.randomUUID ? crypto.randomUUID() : `00000000-0000-4000-8000-${Date.now().toString().slice(-12)}`,
-        title: dashboardTitle,
-        description: `Generated from prompt: "${promptText}". Computed deterministically with full provenance.`,
-        organizationId: resolved.organizationId || 'ORG_ACME_PILOT',
-        createdAt: new Date().toISOString(),
-        generatedBy: resolved.userId || 'finance_analyst',
-        widgets,
-        results: execResult.results,
-        dataProvenance: buildSpecDataProvenance(execResult, resolved.filters as Record<string, unknown>),
-        freshnessNotice: execResult.isSynthetic
-          ? 'Source: Synthetic Test Fixtures [Mock Dev Mode] · Deterministic Math'
-          : 'Source: SAP S/4HANA OData [Live System] · Deterministic Math',
-      };
-
-      setCurrentSpec(newSpec);
-      setComparisonMode(wantsComparison);
-      setPreferredChartMode(undefined);
-      setIsStale(false);
-      setActiveDashboardDbId(null);
-      setHasUnsavedChanges(true);
-      recordRecent(newSpec, wantsComparison);
-      setCurrentView('canvas');
-      toast.success('Dashboard compiled from verified SAP metrics');
+      await agent.startRun({ prompt: promptText });
     } catch (err) {
       const msg = (err as Error).message;
       setErrorMessage(msg);
       toast.error(msg);
-    } finally {
       setIsLoading(false);
       setCurrentStep(null);
     }
@@ -451,38 +439,18 @@ export function useFinanceWorkspace() {
   const handleFollowUp = async (promptText: string) => {
     setIsLoading(true);
     setErrorMessage(null);
+    setClarifications(null);
+    setExplanationNote(null);
+    setPendingPrompt(promptText);
+    activeRunOptionsRef.current = {};
+    appliedRunIdRef.current = null;
+
     try {
-      const outcome = await ApiClient.processFollowUp(promptText, currentSpec);
-      if (outcome.type === 'UNSUPPORTED') {
-        setErrorMessage(outcome.message);
-        toast.error(outcome.message);
-        return;
-      }
-
-      if (outcome.type === 'PRESENTATION_ONLY') {
-        if (outcome.explainRequested) {
-          const explanation = buildExecutiveNarrative(currentSpec, periodSeries, comparisonData);
-          setExplanationNote(
-            explanation
-              ? `Deterministic Explanation: ${explanation}`
-              : 'All figures above are derived directly from validated accounting postings.'
-          );
-          toast.success(outcome.message);
-          return;
-        }
-        if (outcome.spec) {
-          setCurrentSpec(outcome.spec);
-          if (outcome.preferredChartMode) {
-            setPreferredChartMode(outcome.preferredChartMode);
-          }
-          setHasUnsavedChanges(true);
-          toast.success(outcome.message);
-          return;
-        }
-      }
-
-      await handlePromptSubmit(promptText);
-    } finally {
+      await agent.startRun({ prompt: promptText, currentSpec });
+    } catch (err) {
+      const msg = (err as Error).message;
+      setErrorMessage(msg);
+      toast.error(msg);
       setIsLoading(false);
     }
   };
@@ -647,8 +615,22 @@ export function useFinanceWorkspace() {
     buSlices,
     comparisonData,
     comparisonMode,
-    isLoading,
+    isLoading: isLoading || agent.isRunning,
     currentStep,
+    agentRun: agent.run,
+    agentEvents: agent.events,
+    agentStreamMode: agent.streamMode,
+    handleCancelRun: (runId: string) => agent.cancelRun(runId),
+    handleRetryRun: (runId: string) => {
+      setErrorMessage(null);
+      appliedRunIdRef.current = null;
+      return agent.retryRun(runId);
+    },
+    handleSubmitAgentClarification: (runId: string, answer: string) => {
+      setErrorMessage(null);
+      appliedRunIdRef.current = null;
+      return agent.submitClarification(runId, answer);
+    },
     clarifications,
     setClarifications,
     understood,

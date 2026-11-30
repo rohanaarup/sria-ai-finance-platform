@@ -71,6 +71,12 @@ export default function App() {
           comparisonMode={ws.comparisonMode}
           isLoading={ws.isLoading}
           currentStep={ws.currentStep}
+          agentRun={ws.agentRun}
+          agentEvents={ws.agentEvents}
+          agentStreamMode={ws.agentStreamMode}
+          onCancelRun={ws.handleCancelRun}
+          onRetryRun={ws.handleRetryRun}
+          onSubmitAgentClarification={ws.handleSubmitAgentClarification}
           clarifications={ws.clarifications}
           understood={ws.understood}
           errorMessage={ws.errorMessage}

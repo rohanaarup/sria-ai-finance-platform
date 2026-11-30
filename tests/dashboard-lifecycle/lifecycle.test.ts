@@ -31,7 +31,7 @@ const SAMPLE_RESULTS: MetricResult[] = [
 
 const SAMPLE_SPEC: DashboardSpec = {
   version: '1.0',
-  dashboardId: 'integration-spec-01',
+  dashboardId: '00000000-0000-4000-8000-000000000099',
   title: 'Company 1000 Performance',
   description: 'Integration test spec',
   organizationId: 'ORG_ACME_PILOT',

@@ -28,9 +28,18 @@ function jsonBetween<T>(text: string, open: string, close: string, fallback: T):
 export function mockGoalModel(system: string, userText: string): AgentGoal {
   const raw = userText;
   const t = userText.toLowerCase();
-  // the real context block is the LAST <context>…</context> (the rules text mentions the tag earlier)
+  // the real context block is the LAST <context>…</context> (which may wrap <data>…</data>)
   const ctxStart = system.lastIndexOf('<context>');
-  const ctx = ctxStart >= 0 ? jsonBetween<{ hasDashboard?: boolean }>(system.slice(ctxStart), '<context>', '</context>', {}) : {};
+  let ctx: { hasDashboard?: boolean } = {};
+  if (ctxStart >= 0) {
+    const rawCtx = between(system.slice(ctxStart), '<context>', '</context>');
+    const innerCtx = rawCtx.includes('<data>') ? between(rawCtx, '<data>', '</data>') : rawCtx;
+    try {
+      ctx = JSON.parse(innerCtx) as { hasDashboard?: boolean };
+    } catch {
+      ctx = {};
+    }
+  }
   const entitiesKnown = jsonBetween<string[]>(system, 'Company codes that exist: <data>', '</data>', []);
   const unsupportedTerms = jsonBetween<string[]>(system, 'does NOT support (a request using any of them is "unsupported"):\n<data>', '</data>', []);
 
@@ -58,13 +67,17 @@ export function mockGoalModel(system: string, userText: string): AgentGoal {
   else if (has(/\b(profit|net income|earnings)\b/)) metrics.push('net_profit');
   if (has(/\bprofit\b/) && has(/\bmargin\b/) === false && !metrics.includes('net_profit')) metrics.push('net_profit');
 
-  // 3. task type
+  // 3. task type (keep D1 behavior exact when !ctx.hasDashboard; expand follow-up verbs when ctx.hasDashboard is true)
   let taskType: AgentGoal['taskType'] = 'create_dashboard';
   if (/\bwhy\b|\bwhat caused\b|\breason\b|\bdrivers?\b/.test(t)) taskType = 'analyze_variance';
   else if (/\b(compare|versus|vs\.?|difference between)\b/.test(t)) taskType = 'compare';
   else if (/^\s*(what is|what's|what does|how is|how do you calculate|define|explain)\b/.test(t) && !/\b(for|in|of)\b.*\b(20\d\d|company|entity)\b/.test(t)) taskType = 'explain_metric';
-  else if (/\b(add|remove|drop|switch|change|filter|swap|replace)\b/.test(t) && /\b(dashboard|chart|view|it|this|that|too)\b|^\s*(add|remove|drop|switch|change)\b/.test(t)) taskType = 'modify_dashboard';
-  else if (/^\s*(what was|what were|what is the|how much|how many|tell me)\b/.test(t)) taskType = 'answer_question';
+  else if (
+    (ctx.hasDashboard && /\b(refresh|reload|fetch latest|rename|title|bar|line|area|donut|pie|table|switch|filter|add|remove|drop|change)\b/.test(t)) ||
+    (/\b(add|remove|drop|switch|change|filter|swap|replace)\b/.test(t) && /\b(dashboard|chart|view|it|this|that|too)\b|^\s*(add|remove|drop|switch|change)\b/.test(t))
+  ) {
+    taskType = 'modify_dashboard';
+  } else if (/^\s*(what was|what were|what is the|how much|how many|tell me)\b/.test(t)) taskType = 'answer_question';
 
   // 4. entities
   const entities: string[] = [];
@@ -87,8 +100,13 @@ export function mockGoalModel(system: string, userText: string): AgentGoal {
   const monthIdx = MONTHS.findIndex((m) => new RegExp(`\\b${m}\\b`, 'i').test(raw));
   const range = /\bperiods?\s*(\d{1,2})\s*(?:to|-|–|through)\s*(\d{1,2})\b/i.exec(raw);
   const single = /\b(?:periods?|p)\s*0?(\d{1,2})\b/i.exec(raw);
+  const allPeriods = [...raw.matchAll(/\b(?:periods?|p)\s*0?(\d{1,2})\b/gi)].map((m) => pad(Number(m[1])));
   const assumptions: string[] = [];
   if (range) { periodFrom = pad(Number(range[1])); periodTo = pad(Number(range[2])); }
+  else if (allPeriods.length >= 2 && taskType === 'analyze_variance') {
+    periodFrom = allPeriods[1]!;
+    periodTo = allPeriods[1]!;
+  }
   else if (q) { const n = Number(q[1] ?? q[2]); periodFrom = pad(n * 3 - 2); periodTo = pad(n * 3); assumptions.push(`Quarter ${n} means periods ${periodFrom}–${periodTo}.`); }
   else if (h) { const n = Number(h[1] ?? (h[2]!.toLowerCase() === 'first' ? 1 : 2)); periodFrom = n === 1 ? '01' : '07'; periodTo = n === 1 ? '06' : '12'; assumptions.push(`Half ${n} means periods ${periodFrom}–${periodTo}.`); }
   else if (monthIdx >= 0) { periodFrom = periodTo = pad(monthIdx + 1); assumptions.push(`${MONTHS[monthIdx]} means period ${periodFrom} (calendar-year fiscal variant).`); }
@@ -106,16 +124,22 @@ export function mockGoalModel(system: string, userText: string): AgentGoal {
   const goal = base();
   goal.taskType = taskType; goal.entities = entities; goal.metrics = metrics; goal.dimensions = dimensions; goal.assumptions = assumptions;
   goal.period = { fiscalYear, periodFrom, periodTo };
-  if (comparisonYear && (taskType === 'compare' || taskType === 'analyze_variance')) goal.comparisonPeriod = { fiscalYear: comparisonYear, periodFrom, periodTo };
+  if (allPeriods.length >= 2 && taskType === 'analyze_variance' && !range) {
+    goal.comparisonPeriod = { fiscalYear: fiscalYear ?? comparisonYear, periodFrom: allPeriods[0]!, periodTo: allPeriods[0]! };
+  } else if (comparisonYear && (taskType === 'compare' || taskType === 'analyze_variance')) {
+    goal.comparisonPeriod = { fiscalYear: comparisonYear, periodFrom, periodTo };
+  }
 
   // 7. not a finance request at all
-  if (!metrics.length && !FINANCE_WORDS.test(t)) return unsupported('This does not look like a finance reporting request. I can show revenue, expenses, net profit and profit margin.');
+  if (!metrics.length && !FINANCE_WORDS.test(t) && !(ctx.hasDashboard && taskType === 'modify_dashboard')) return unsupported('This does not look like a finance reporting request. I can show revenue, expenses, net profit and profit margin.');
 
   // 8. missing information (never guess)
   const ask = (parameter: AgentGoal['missingInformation'][number]['parameter'], question: string, options: string[] | null = null) => goal.missingInformation.push({ parameter, question, options });
   if (taskType === 'modify_dashboard' && !ctx.hasDashboard) {
     goal.metrics = []; goal.entities = []; goal.period = { fiscalYear: null, periodFrom: null, periodTo: null };
     ask('dashboardContext', 'Which dashboard should I change? Open it first, or tell me what to build instead.');
+  } else if (taskType === 'modify_dashboard' && ctx.hasDashboard && !metrics.length && !entities.length && fiscalYear === null) {
+    goal.constraints.push({ kind: 'filter', description: raw.trim().slice(0, 180) || 'Modify open dashboard' });
   } else if (taskType !== 'explain_metric') {
     if (!metrics.length && taskType !== 'modify_dashboard') ask('metric', 'Which metric do you want: revenue, expenses, net profit or profit margin?', ['Total revenue', 'Total expenses', 'Net profit', 'Profit margin']);
     if (taskType !== 'modify_dashboard') {

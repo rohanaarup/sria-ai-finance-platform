@@ -1,0 +1,2010 @@
+/**
+ * Agent Runtime Engine: Plan–Act–Observe Loop (G2-05, ADR-008/009/017).
+ *
+ * Orchestrates bounded, persisted, idempotent, observable agent runs:
+ *  - Per-user concurrency and rate limits (fail closed)
+ *  - Run-level & step-level idempotency
+ *  - GoalService understanding -> Clarification pause (`AWAITING_USER`) or Decline
+ *  - TemplatePlanner or LLMPlanner -> Backend PlanValidator
+ *  - Single-step Executor (AbortController, tool timeout, wall clock, retries w/ jitter)
+ *  - Deterministic Observer issuing CONTINUE | RETRY | REPLAN | ASK_USER | FINISH | FAIL
+ *  - Bounded Replanner (<= maxReplans, reason + diff persisted, re-validated)
+ *  - Grounded Responder (numeric verification + 1 regen + deterministic fallback)
+ *  - `create_dashboard` skill compilation
+ *  - Crash/restart recovery at step boundaries (`AGENT_INTERRUPTED_POLICY`: resume | fail)
+ *  - Structured RunEventBus emissions & OpenTelemetry spans (run -> step -> tool/model)
+ *  - AuditEvents metadata trail (zero raw ledger rows or chain-of-thought)
+ */
+import { createHash, randomUUID } from 'node:crypto';
+import type {
+  AgentGoal,
+  AgentPlan,
+  AgentRunView,
+  AgentStepView,
+  AnalyzeTrendResult,
+  ComparisonResult,
+  CompletionQuality,
+  DashboardRequest,
+  DashboardSpec,
+  ExplainVarianceResult,
+  ObservationOutcome,
+  PlanRevisionView,
+  PlanStep,
+  ProvenanceV2,
+  ReportDocument,
+  RunBudget,
+  RunFailureCode,
+  RunState,
+  StepStatus
+} from '@sria/contracts';
+import { AgentRunViewSchema, TERMINAL_RUN_STATES } from '@sria/contracts';
+import { loadConfig } from '../../lib/config/app-config.ts';
+import { ensureSemanticLoaded } from '../../semantic/runtime.ts';
+import { ToolRegistry, type ExecutionContext } from '../../ai/tool-registry.ts';
+import type { GetFinanceMetricsResult } from '../../ai/tools/get-finance-metrics.ts';
+import { createGovernedToolRegistry } from '../tools/index.ts';
+import { resolveSkillForGoal } from '../skills/skill-registry.ts';
+import { GoalService } from '../../ai/goal/goal-service.ts';
+import { TASK_DESCRIPTIONS } from '../../ai/goal/task-taxonomy.ts';
+import { LLMError } from '../../ai/gateway/types.ts';
+import { redact } from '../../ai/gateway/redaction.ts';
+import { TemplatePlanner } from '../planner/template-planner.ts';
+import { LLMPlanner } from '../planner/llm-planner.ts';
+import { getRunEventBus, RunEventBus, redactUnknown } from '../events/event-bus.ts';
+import {
+  collectQualityWarnings,
+  compileDashboardFromToolResults,
+  extractObservedMetricRows
+} from '../skills/create-dashboard.ts';
+import { RunStateMachine, type RunTransition } from './state-machine.ts';
+import { BudgetTracker, BudgetExceededError, DEFAULT_RUN_BUDGET } from './budgets.ts';
+import { IdempotencyStore, canonicalJson } from './idempotency.ts';
+import { PlanValidator, PlanValidationError, type PolicyHook } from './plan-validator.ts';
+import { StepExecutor, backoffDelayMs, sleepWithAbort } from './executor.ts';
+import { Observer } from './observer.ts';
+import { Replanner, type ReplanStrategy } from './replanner.ts';
+import { Responder } from './responder.ts';
+import { AgentTracer, getAgentTracer, type AgentSpan } from './telemetry.ts';
+import { runDb } from './db-helper.ts';
+
+export interface RunEngineOptions {
+  registry?: ToolRegistry;
+  goalService?: GoalService;
+  templatePlanner?: TemplatePlanner;
+  llmPlanner?: LLMPlanner;
+  planValidator?: PlanValidator;
+  policyHook?: PolicyHook;
+  executor?: StepExecutor;
+  observer?: Observer;
+  replanner?: Replanner;
+  replanStrategy?: ReplanStrategy;
+  responder?: Responder;
+  eventBus?: RunEventBus;
+  tracer?: AgentTracer;
+  idempotencyStore?: IdempotencyStore;
+  maxToolRetries?: number;
+  retryBaseDelayMs?: number;
+  retryJitterMs?: number;
+  maxConcurrentPerUser?: number;
+  rateLimitPerMin?: number;
+  useLlmPlanner?: boolean;
+  useModelResponder?: boolean;
+}
+
+export interface StartRunInput {
+  prompt?: string;
+  goal?: AgentGoal;
+  request?: DashboardRequest;
+  prePlanned?: AgentPlan;
+  currentSpec?: DashboardSpec;
+  ctx: ExecutionContext;
+  budget?: Partial<RunBudget>;
+  idempotencyKey?: string;
+  useLlmPlanner?: boolean;
+  useModelResponder?: boolean;
+  sync?: boolean;
+}
+
+export class RunConcurrencyError extends Error {
+  readonly statusCode = 429;
+  constructor(message: string) {
+    super(message);
+    this.name = 'RunConcurrencyError';
+  }
+}
+
+export class RunRateLimitError extends Error {
+  readonly statusCode = 429;
+  constructor(message: string) {
+    super(message);
+    this.name = 'RunRateLimitError';
+  }
+}
+
+export class RunNotFoundError extends Error {
+  readonly statusCode = 404;
+  constructor(runId: string) {
+    super(`Run '${runId}' not found.`);
+    this.name = 'RunNotFoundError';
+  }
+}
+
+interface StoredStepState {
+  stepId: string;
+  stepNumber: number;
+  revision: number;
+  tool: string;
+  purpose: string;
+  args: Record<string, unknown>;
+  idempotencyKey: string;
+  status: StepStatus;
+  attempt: number;
+  durationMs: number | null;
+  errorCode: string | null;
+  errorMessage: string | null;
+  verdict: string | null;
+  verdictReason: string | null;
+  outputDigest: Record<string, unknown> | null;
+}
+
+interface InternalRunRecord {
+  runId: string;
+  tenantId: string;
+  userId: string;
+  userRoles: string[];
+  idempotencyKey: string | null;
+  rawPrompt: string | null;
+  promptDigest: string | null;
+  request?: DashboardRequest;
+  currentSpec?: DashboardSpec;
+  fsm: RunStateMachine;
+  goal: AgentGoal | null;
+  activePlan: AgentPlan | null;
+  budgets: BudgetTracker;
+  completionQuality: CompletionQuality | null;
+  failureCode: RunFailureCode | null;
+  failureReason: string | null;
+  finalAnswer: string | null;
+  dashboardSpec: DashboardSpec | null;
+  traceId: string;
+  startedAt: string;
+  finishedAt: string | null;
+  steps: StoredStepState[];
+  revisions: PlanRevisionView[];
+  toolResults: GetFinanceMetricsResult[];
+  comparisons: ComparisonResult[];
+  variances: ExplainVarianceResult[];
+  trends: AnalyzeTrendResult[];
+  reports: ReportDocument[];
+  provenances: ProvenanceV2[];
+  directNotes: string[];
+  artifacts: Record<string, unknown>;
+  qualityWarnings: string[];
+  clarificationQuestions: Array<{ parameter: string; question: string; options?: string[] }>;
+}
+
+const ACTIVE_NON_WAITING_STATES: ReadonlySet<RunState> = new Set([
+  'CREATED',
+  'UNDERSTANDING',
+  'PLANNING',
+  'ACTING',
+  'OBSERVING',
+  'REPLANNING',
+  'RESPONDING',
+  'PAUSED'
+]);
+
+function sha256Hex(text: string): string {
+  return createHash('sha256').update(text).digest('hex');
+}
+
+function deterministicUuid(seed: string): string {
+  const h = sha256Hex(seed);
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
+function makePromptDigest(prompt: string | undefined): string | null {
+  if (!prompt) return null;
+  const cleaned = redact(prompt.replace(/\s+/g, ' ').trim()).text;
+  const preview = cleaned.length > 180 ? `${cleaned.slice(0, 177)}...` : cleaned;
+  return `${preview} (sha256:${sha256Hex(prompt).slice(0, 12)})`;
+}
+
+export class RunEngine {
+  readonly registry: ToolRegistry;
+  private readonly _goalService: GoalService;
+  private readonly _templatePlanner: TemplatePlanner;
+  private readonly _llmPlanner: LLMPlanner;
+  private readonly _planValidator: PlanValidator;
+  private readonly _executor: StepExecutor;
+  private readonly _observer: Observer;
+  private readonly _replanner: Replanner;
+  private readonly _responder: Responder;
+  private readonly _eventBus: RunEventBus;
+  private readonly _tracer: AgentTracer;
+  private readonly _idempotency: IdempotencyStore;
+  private readonly _maxToolRetries: number;
+  private readonly _retryBaseDelayMs: number;
+  private readonly _retryJitterMs: number;
+  private readonly _maxConcurrentPerUser: number;
+  private readonly _rateLimitPerMin: number;
+  private readonly _useLlmPlanner: boolean;
+  private readonly _useModelResponder: boolean;
+
+  private readonly _runs = new Map<string, InternalRunRecord>();
+  private readonly _activeTasks = new Map<string, Promise<AgentRunView>>();
+  private readonly _abortControllers = new Map<string, AbortController>();
+  private readonly _rateBuckets = new Map<string, number[]>();
+
+  constructor(opts: RunEngineOptions = {}) {
+    if (opts.registry) {
+      this.registry = opts.registry;
+    } else {
+      this.registry = createGovernedToolRegistry();
+    }
+
+    const cfg = loadConfig();
+    this._eventBus = opts.eventBus ?? getRunEventBus();
+    this._tracer = opts.tracer ?? getAgentTracer();
+    this._idempotency = opts.idempotencyStore ?? new IdempotencyStore();
+    this._goalService = opts.goalService ?? new GoalService();
+    this._templatePlanner = opts.templatePlanner ?? new TemplatePlanner();
+    this._llmPlanner =
+      opts.llmPlanner ?? new LLMPlanner({ registry: this.registry, templatePlanner: this._templatePlanner });
+    this._planValidator =
+      opts.planValidator ?? new PlanValidator({ registry: this.registry, policyHook: opts.policyHook });
+    this._executor = opts.executor ?? new StepExecutor(this.registry, this._idempotency);
+    this._observer = opts.observer ?? new Observer();
+    this._replanner = opts.replanner ?? new Replanner(this._planValidator, opts.replanStrategy);
+    this._responder = opts.responder ?? new Responder();
+
+    this._maxToolRetries = opts.maxToolRetries ?? 2;
+    this._retryBaseDelayMs = opts.retryBaseDelayMs ?? 25;
+    this._retryJitterMs = opts.retryJitterMs ?? 25;
+    this._maxConcurrentPerUser = opts.maxConcurrentPerUser ?? cfg.agentMaxConcurrentPerUser;
+    this._rateLimitPerMin = opts.rateLimitPerMin ?? cfg.agentRateLimitPerMin;
+    this._useLlmPlanner = opts.useLlmPlanner ?? false;
+    this._useModelResponder = opts.useModelResponder ?? false;
+  }
+
+  // ─── Public API ─────────────────────────────────────────────────────────────
+
+  async startRun(input: StartRunInput): Promise<AgentRunView> {
+    await ensureSemanticLoaded();
+    const { ctx } = input;
+    this._assertContext(ctx);
+
+    // 1. Run-level idempotency check
+    if (input.idempotencyKey) {
+      const existing = await this._findByIdempotencyKey(ctx.organizationId, ctx.userId, input.idempotencyKey);
+      if (existing) {
+        return this._toView(existing);
+      }
+    }
+
+    // 2. Per-user rate limit & concurrency guard (enforced strictly server-side)
+    this._enforceRateLimit(ctx.organizationId, ctx.userId);
+    this._enforceConcurrencyLimit(ctx.organizationId, ctx.userId);
+
+    const runId = randomUUID();
+    const startedAt = new Date().toISOString();
+    const budgetLimits: RunBudget = {
+      ...DEFAULT_RUN_BUDGET,
+      ...(input.budget ?? {})
+    };
+    const budgets = new BudgetTracker(budgetLimits);
+    const runSpan = this._tracer.startSpan({
+      runId,
+      kind: 'run',
+      name: 'agent.run',
+      attributes: {
+        'tenant.id': ctx.organizationId,
+        'user.id': ctx.userId
+      }
+    });
+
+    const record: InternalRunRecord = {
+      runId,
+      tenantId: ctx.organizationId,
+      userId: ctx.userId,
+      userRoles: [...ctx.userRoles],
+      idempotencyKey: input.idempotencyKey ?? null,
+      rawPrompt: input.prompt ?? input.request?.rawPrompt ?? null,
+      promptDigest: makePromptDigest(input.prompt ?? input.request?.rawPrompt),
+      request: input.request,
+      currentSpec: input.currentSpec,
+      fsm: new RunStateMachine('CREATED'),
+      goal: input.goal ?? null,
+      activePlan: input.prePlanned ?? null,
+      budgets,
+      completionQuality: null,
+      failureCode: null,
+      failureReason: null,
+      finalAnswer: null,
+      dashboardSpec: null,
+      traceId: runSpan.traceId,
+      startedAt,
+      finishedAt: null,
+      steps: [],
+      revisions: [],
+      toolResults: [],
+      comparisons: [],
+      variances: [],
+      trends: [],
+      reports: [],
+      provenances: [],
+      directNotes: [],
+      artifacts: {},
+      qualityWarnings: [],
+      clarificationQuestions: []
+    };
+
+    this._runs.set(runId, record);
+    const abortCtl = new AbortController();
+    this._abortControllers.set(runId, abortCtl);
+
+    await this._persistRun(record);
+    await this._writeAudit(ctx.organizationId, ctx.userId, 'AGENT_RUN_STARTED', runId, {
+      promptDigest: record.promptDigest,
+      traceId: record.traceId
+    });
+    await this._eventBus.emit({
+      runId,
+      tenantId: record.tenantId,
+      type: 'run.started',
+      status: record.fsm.state,
+      summary: 'Agent run started.',
+      budget: record.budgets.snapshot(),
+      visibility: 'user'
+    });
+
+    const drivePromise = this._driveRun(record, runSpan, abortCtl, {
+      useLlmPlanner: input.useLlmPlanner ?? this._useLlmPlanner,
+      useModelResponder: input.useModelResponder ?? this._useModelResponder
+    });
+    this._activeTasks.set(runId, drivePromise);
+    drivePromise.finally(() => {
+      if (this._activeTasks.get(runId) === drivePromise) {
+        this._activeTasks.delete(runId);
+      }
+      if (record.fsm.isTerminal) {
+        this._abortControllers.delete(runId);
+      }
+    });
+
+    if (input.sync) {
+      return await drivePromise;
+    }
+
+    return this._toView(record);
+  }
+
+  /**
+   * Synchronous bridge for Orchestrator parity under AGENT_RUNTIME=on.
+   */
+  async executeDashboardRequestSync(
+    request: DashboardRequest,
+    ctx: ExecutionContext,
+    budget?: Partial<RunBudget>
+  ): Promise<{
+    view: AgentRunView;
+    toolResults: GetFinanceMetricsResult[];
+    transitions: readonly RunTransition[];
+  }> {
+    const view = await this.startRun({
+      request,
+      ctx,
+      budget,
+      sync: true
+    });
+    const record = this._runs.get(view.runId);
+    return {
+      view,
+      toolResults: record ? [...record.toolResults] : [],
+      transitions: record ? [...record.fsm.transitions] : []
+    };
+  }
+
+  async getRun(runId: string, ctx: ExecutionContext): Promise<AgentRunView> {
+    this._assertContext(ctx);
+    const record = await this._loadOwnedRun(runId, ctx);
+    return this._toView(record);
+  }
+
+  async listRuns(ctx: ExecutionContext, limit = 20): Promise<AgentRunView[]> {
+    this._assertContext(ctx);
+    const cap = Math.max(1, Math.min(100, limit));
+
+    const dbRows = await runDb(async (db) => {
+      return db.run(
+        SELECT.from('sria.finance.AgentRuns')
+          .where({ tenantId: ctx.organizationId, userId: ctx.userId })
+          .orderBy('startedAt desc')
+          .limit(cap)
+      );
+    });
+
+    if (dbRows && Array.isArray(dbRows) && dbRows.length > 0) {
+      const views: AgentRunView[] = [];
+      for (const row of dbRows) {
+        const mem = this._runs.get(row.ID);
+        if (mem) {
+          views.push(this._toView(mem));
+        } else {
+          views.push(await this._hydrateViewFromDbRow(row));
+        }
+      }
+      return views;
+    }
+
+    return [...this._runs.values()]
+      .filter((r) => r.tenantId === ctx.organizationId && r.userId === ctx.userId)
+      .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
+      .slice(0, cap)
+      .map((r) => this._toView(r));
+  }
+
+  async cancelRun(runId: string, ctx: ExecutionContext, reason = 'Cancelled by user.'): Promise<AgentRunView> {
+    this._assertContext(ctx);
+    const record = await this._loadOwnedRun(runId, ctx);
+
+    if (record.fsm.isTerminal) {
+      return this._toView(record);
+    }
+
+    // Signal active in-flight AbortController immediately.
+    const ctl = this._abortControllers.get(runId);
+    if (ctl && !ctl.signal.aborted) {
+      ctl.abort(new Error(reason));
+    }
+
+    const active = this._activeTasks.get(runId);
+    if (active) {
+      // Wait briefly for in-flight loop to unwind cleanly to CANCELLED (well within 2s SLA).
+      await Promise.race([
+        active.catch(() => undefined),
+        new Promise((resolve) => setTimeout(resolve, 1500))
+      ]);
+    }
+
+    if (!record.fsm.isTerminal) {
+      await this._finalizeCancelled(record, reason);
+    }
+    return this._toView(record);
+  }
+
+  async provideClarification(
+    runId: string,
+    clarification: string,
+    ctx: ExecutionContext
+  ): Promise<AgentRunView> {
+    this._assertContext(ctx);
+    const record = await this._loadOwnedRun(runId, ctx);
+    if (record.fsm.state !== 'AWAITING_USER') {
+      throw new Error(`Run '${runId}' is in state '${record.fsm.state}', not awaiting user clarification.`);
+    }
+
+    const answer = (clarification ?? '').trim();
+    if (!answer) {
+      throw new Error('Clarification text must not be empty.');
+    }
+
+    const combinedPrompt = record.rawPrompt ? `${record.rawPrompt} (${answer})` : answer;
+    record.rawPrompt = combinedPrompt;
+    record.promptDigest = makePromptDigest(combinedPrompt);
+    record.goal = null;
+    record.clarificationQuestions = [];
+
+    const runSpan = this._tracer.startSpan({
+      runId,
+      traceId: record.traceId,
+      kind: 'run',
+      name: 'agent.run.resumed_clarification',
+      attributes: { 'tenant.id': record.tenantId, 'user.id': record.userId }
+    });
+    const abortCtl = new AbortController();
+    this._abortControllers.set(runId, abortCtl);
+
+    const drivePromise = this._driveRun(record, runSpan, abortCtl, {
+      useLlmPlanner: this._useLlmPlanner,
+      useModelResponder: this._useModelResponder
+    });
+    this._activeTasks.set(runId, drivePromise);
+    drivePromise.finally(() => {
+      if (this._activeTasks.get(runId) === drivePromise) this._activeTasks.delete(runId);
+      if (record.fsm.isTerminal) this._abortControllers.delete(runId);
+    });
+
+    return this._toView(record);
+  }
+
+  async retryRun(runId: string, ctx: ExecutionContext): Promise<AgentRunView> {
+    this._assertContext(ctx);
+    const prev = await this._loadOwnedRun(runId, ctx);
+    if (!prev.rawPrompt && !prev.request) {
+      throw new Error(`Run '${runId}' cannot be retried without an original prompt or request.`);
+    }
+    return this.startRun({
+      ...(prev.rawPrompt ? { prompt: prev.rawPrompt } : {}),
+      ...(prev.request ? { request: prev.request } : {}),
+      ctx,
+      budget: prev.budgets.limits
+    });
+  }
+
+  /**
+   * Crash / Restart Recovery (G2-05.13, Decision D-10).
+   *
+   * Inspects DB for non-terminal active runs left over from a process crash/restart.
+   *  - Under `AGENT_INTERRUPTED_POLICY=fail`: marks them FAILED(INTERRUPTED).
+   *  - Under `AGENT_INTERRUPTED_POLICY=resume` (D-10 default): resumes at the next
+   *    uncompleted step boundary if the run has a validated plan whose remaining
+   *    tools are retry-safe (`pure` | `idempotent`); otherwise marks FAILED(INTERRUPTED).
+   */
+  async recoverInterruptedRuns(policyOverride?: 'resume' | 'fail'): Promise<{
+    inspected: number;
+    resumed: string[];
+    markedFailed: string[];
+  }> {
+    await ensureSemanticLoaded();
+    const policy = policyOverride ?? loadConfig().agentInterruptedPolicy;
+    const resumed: string[] = [];
+    const markedFailed: string[] = [];
+
+    const nonTerminalRows = await runDb(async (db) => {
+      return db.run(
+        SELECT.from('sria.finance.AgentRuns').where({
+          state: [...ACTIVE_NON_WAITING_STATES]
+        })
+      );
+    });
+
+    if (!nonTerminalRows || nonTerminalRows.length === 0) {
+      return { inspected: 0, resumed, markedFailed };
+    }
+
+    for (const row of nonTerminalRows) {
+      const runId: string = row.ID;
+      // Do not interfere if this process already owns an active task for the run.
+      if (this._activeTasks.has(runId)) continue;
+
+      const record = await this._hydrateRecordFromDbRow(row);
+      this._runs.set(runId, record);
+
+      const canResume =
+        policy === 'resume' &&
+        record.activePlan !== null &&
+        record.activePlan.steps.every((st) => {
+          const def = this.registry.get(st.tool);
+          return def && (def.idempotency ?? 'pure') !== 'unsafe';
+        });
+
+      if (!canResume) {
+        const msg =
+          policy === 'fail'
+            ? 'Run interrupted by server restart (marked FAILED per AGENT_INTERRUPTED_POLICY=fail).'
+            : 'Run interrupted before reaching a safe resumable step boundary.';
+        if (!record.fsm.isTerminal) {
+          record.fsm.transitionTo('FAILED', msg);
+        }
+        record.failureCode = 'INTERRUPTED';
+        record.failureReason = msg;
+        record.finishedAt = new Date().toISOString();
+        await this._persistRun(record);
+        await this._eventBus.emit({
+          runId,
+          tenantId: record.tenantId,
+          type: 'run.failed',
+          status: 'FAILED',
+          summary: `Run interrupted: ${msg}`,
+          budget: record.budgets.snapshot(),
+          visibility: 'user'
+        });
+        await this._writeAudit(record.tenantId, record.userId, 'AGENT_RUN_INTERRUPTED', runId, {
+          policy,
+          stateBefore: row.state
+        });
+        markedFailed.push(runId);
+        continue;
+      }
+
+      // Resume safely from step boundary!
+      const runSpan = this._tracer.startSpan({
+        runId,
+        traceId: record.traceId,
+        kind: 'run',
+        name: 'agent.run.recovered',
+        attributes: { 'tenant.id': record.tenantId, 'user.id': record.userId }
+      });
+      const ctl = new AbortController();
+      this._abortControllers.set(runId, ctl);
+      await this._writeAudit(record.tenantId, record.userId, 'AGENT_RUN_RESUMED', runId, {
+        stateBefore: row.state,
+        completedSteps: record.steps.filter((s) => s.status === 'COMPLETED').length
+      });
+
+      const p = this._driveRecoveredPlan(record, runSpan, ctl);
+      this._activeTasks.set(runId, p);
+      p.finally(() => {
+        if (this._activeTasks.get(runId) === p) this._activeTasks.delete(runId);
+        if (record.fsm.isTerminal) this._abortControllers.delete(runId);
+      });
+      await p;
+      resumed.push(runId);
+    }
+
+    return { inspected: nonTerminalRows.length, resumed, markedFailed };
+  }
+
+  getActiveRunCount(tenantId?: string, userId?: string): number {
+    let count = 0;
+    for (const r of this._runs.values()) {
+      if (ACTIVE_NON_WAITING_STATES.has(r.fsm.state)) {
+        if (tenantId && r.tenantId !== tenantId) continue;
+        if (userId && r.userId !== userId) continue;
+        count += 1;
+      }
+    }
+    return count;
+  }
+
+  getTransitions(runId: string): readonly RunTransition[] {
+    return this._runs.get(runId)?.fsm.transitions ?? [];
+  }
+
+  // ─── Core Closed-Loop Driver ────────────────────────────────────────────────
+
+  private async _driveRun(
+    record: InternalRunRecord,
+    runSpan: AgentSpan,
+    abortCtl: AbortController,
+    opts: { useLlmPlanner: boolean; useModelResponder: boolean }
+  ): Promise<AgentRunView> {
+    const ctx: ExecutionContext = {
+      organizationId: record.tenantId,
+      userId: record.userId,
+      userRoles: record.userRoles,
+      signal: abortCtl.signal,
+      runCache: new Map(),
+      runId: record.runId,
+      ...(record.currentSpec ? { currentSpec: record.currentSpec } : {})
+    };
+
+    try {
+      this._checkAbortedOrWallClock(record, abortCtl.signal);
+
+      // Stage 1: Goal understanding (unless request or goal or prePlanned already given)
+      if (!record.request && !record.goal && !record.activePlan) {
+        await this._transition(record, 'UNDERSTANDING', 'Understanding user request.');
+        const modelSpan = this._tracer.startSpan({
+          runId: record.runId,
+          traceId: record.traceId,
+          parentSpanId: runSpan.spanId,
+          kind: 'model',
+          name: 'goal.understand'
+        });
+        try {
+          record.budgets.checkTokensBeforeModelCall(600);
+          const outcome = await this._goalService.understand(
+            record.rawPrompt ?? '',
+            {
+              tenant: record.tenantId,
+              userId: record.userId,
+              runId: record.runId,
+              hasDashboard: Boolean(record.currentSpec)
+            },
+            { signal: abortCtl.signal }
+          );
+          const tok = outcome.usage
+            ? outcome.usage.inputTokens + outcome.usage.outputTokens
+            : 0;
+          if (outcome.source === 'model') {
+            record.budgets.checkAndRecordModelCall(tok);
+          }
+          record.goal = outcome.goal;
+          this._tracer.endSpan(modelSpan, 'OK', undefined, {
+            'goal.task_type': outcome.goal.taskType,
+            'goal.source': outcome.source
+          });
+        } catch (err) {
+          this._tracer.endSpan(modelSpan, 'ERROR', (err as Error).message);
+          throw err;
+        }
+
+        await this._persistRun(record);
+        await this._eventBus.emit({
+          runId: record.runId,
+          tenantId: record.tenantId,
+          type: 'goal.understood',
+          status: record.fsm.state,
+          summary: record.goal.rationale || `Understood request (${record.goal.taskType}).`,
+          outputDigest: {
+            taskType: record.goal.taskType,
+            entities: record.goal.entities,
+            metrics: record.goal.metrics,
+            fiscalYear: record.goal.period.fiscalYear
+          },
+          budget: record.budgets.snapshot(),
+          visibility: 'user',
+          allowedIdentifiers: record.goal.entities
+        });
+
+        // Clarification pause
+        if (record.goal.missingInformation.length > 0 && record.goal.taskType !== 'unsupported') {
+          record.clarificationQuestions = record.goal.missingInformation.map((m) => ({
+            parameter: m.parameter,
+            question: m.question,
+            ...(m.options ? { options: m.options } : {})
+          }));
+          await this._transition(record, 'AWAITING_USER', 'Waiting for user clarification.');
+          await this._eventBus.emit({
+            runId: record.runId,
+            tenantId: record.tenantId,
+            type: 'clarification.requested',
+            status: 'AWAITING_USER',
+            summary: record.clarificationQuestions[0]?.question ?? 'Additional clarification required.',
+            outputDigest: { questions: record.clarificationQuestions },
+            budget: record.budgets.snapshot(),
+            visibility: 'user'
+          });
+          await this._writeAudit(record.tenantId, record.userId, 'AGENT_RUN_AWAITING_USER', record.runId, {
+            missing: record.clarificationQuestions.map((q) => q.parameter)
+          });
+          this._tracer.endSpan(runSpan, 'OK', undefined, { 'run.paused': 'AWAITING_USER' });
+          return this._toView(record);
+        }
+
+        // Honest decline for unsupported or unmapped task types
+        const taskInfo = TASK_DESCRIPTIONS[record.goal.taskType];
+        const skill = resolveSkillForGoal(record.goal);
+        if (record.goal.taskType === 'unsupported' || (!skill && !taskInfo.executableToday)) {
+          const reason =
+            record.goal.unsupportedReason || `${taskInfo.label}: ${taskInfo.note}`;
+          await this._transition(record, 'RESPONDING', 'Declining unsupported task cleanly.');
+          record.completionQuality = 'DECLINED';
+          record.finalAnswer = reason;
+          await this._eventBus.emit({
+            runId: record.runId,
+            tenantId: record.tenantId,
+            type: 'response.composed',
+            status: 'RESPONDING',
+            summary: reason,
+            outputDigest: { completionQuality: 'DECLINED' },
+            budget: record.budgets.snapshot(),
+            visibility: 'user'
+          });
+          await this._finalizeCompleted(record, runSpan, 'Declined unsupported request.');
+          return this._toView(record);
+        }
+      }
+
+      this._checkAbortedOrWallClock(record, abortCtl.signal);
+
+      // Stage 2: Planning
+      if (!record.activePlan) {
+        await this._transition(record, 'PLANNING', 'Creating execution plan.');
+        let candidatePlan: AgentPlan;
+
+        if (record.request) {
+          candidatePlan = this._templatePlanner.fromDashboardRequest(record.request, 0);
+        } else if (opts.useLlmPlanner && record.goal) {
+          const planModelSpan = this._tracer.startSpan({
+            runId: record.runId,
+            traceId: record.traceId,
+            parentSpanId: runSpan.spanId,
+            kind: 'model',
+            name: 'plan.llm_propose'
+          });
+          try {
+            record.budgets.checkTokensBeforeModelCall(700);
+            const proposed = await this._llmPlanner.proposePlan(
+              record.goal,
+              {
+                tenant: record.tenantId,
+                userId: record.userId,
+                runId: record.runId,
+                currentSpec: record.currentSpec,
+                prompt: record.rawPrompt ?? undefined
+              },
+              { signal: abortCtl.signal }
+            );
+            const tok = proposed.usage
+              ? proposed.usage.inputTokens + proposed.usage.outputTokens
+              : 0;
+            if (proposed.source === 'llm') {
+              record.budgets.checkAndRecordModelCall(tok);
+            }
+            candidatePlan = proposed.plan;
+            this._tracer.endSpan(planModelSpan, 'OK', undefined, { 'plan.source': proposed.source });
+          } catch (err) {
+            this._tracer.endSpan(planModelSpan, 'ERROR', (err as Error).message);
+            throw err;
+          }
+        } else if (record.goal) {
+          candidatePlan = this._templatePlanner.fromGoal(record.goal, 0, {
+            currentSpec: record.currentSpec,
+            prompt: record.rawPrompt ?? undefined
+          });
+        } else {
+          throw new Error('Cannot plan run: missing both request and goal.');
+        }
+
+        const validation = this._planValidator.validate(candidatePlan, ctx);
+        record.budgets.checkPlanSteps(validation.plan.steps.length);
+        record.activePlan = validation.plan;
+        record.steps = this._initializeStepStates(validation.plan, record.tenantId, record.runId);
+        await this._persistPlanAndSteps(record);
+
+        await this._eventBus.emit({
+          runId: record.runId,
+          tenantId: record.tenantId,
+          type: 'plan.created',
+          status: 'PLANNING',
+          summary: `Validated ${validation.plan.steps.length}-step plan (${validation.plan.createdBy}).`,
+          outputDigest: {
+            planId: validation.plan.planId,
+            stepCount: validation.plan.steps.length,
+            createdBy: validation.plan.createdBy
+          },
+          budget: record.budgets.snapshot(),
+          visibility: 'user'
+        });
+
+        if (validation.requiresApproval) {
+          await this._transition(record, 'AWAITING_APPROVAL', validation.approvalReasons.join('; '));
+          await this._eventBus.emit({
+            runId: record.runId,
+            tenantId: record.tenantId,
+            type: 'approval.requested',
+            status: 'AWAITING_APPROVAL',
+            summary: `Policy requires approval: ${validation.approvalReasons.join('; ')}`,
+            budget: record.budgets.snapshot(),
+            visibility: 'user'
+          });
+          this._tracer.endSpan(runSpan, 'OK', undefined, { 'run.paused': 'AWAITING_APPROVAL' });
+          return this._toView(record);
+        }
+      } else {
+        // Pre-planned input still MUST pass PlanValidator (never bypass validation!)
+        await this._transition(record, 'PLANNING', 'Validating provided plan.');
+        const validation = this._planValidator.validate(record.activePlan, ctx);
+        record.budgets.checkPlanSteps(validation.plan.steps.length);
+        record.activePlan = validation.plan;
+        if (record.steps.length === 0) {
+          record.steps = this._initializeStepStates(validation.plan, record.tenantId, record.runId);
+        }
+        await this._persistPlanAndSteps(record);
+        await this._eventBus.emit({
+          runId: record.runId,
+          tenantId: record.tenantId,
+          type: 'plan.created',
+          status: 'PLANNING',
+          summary: `Validated ${validation.plan.steps.length}-step plan.`,
+          budget: record.budgets.snapshot(),
+          visibility: 'user'
+        });
+      }
+
+      // Stage 3: Execute Plan–Act–Observe–Replan loop
+      await this._executePlanLoop(record, runSpan, abortCtl, ctx);
+
+      // Check if paused inside loop (e.g., ASK_USER or AWAITING_APPROVAL)
+      if (record.fsm.state === 'AWAITING_USER' || record.fsm.state === 'AWAITING_APPROVAL') {
+        this._tracer.endSpan(runSpan, 'OK', undefined, { 'run.paused': record.fsm.state });
+        return this._toView(record);
+      }
+
+      // Stage 4: Compose Grounded Response & `create_dashboard` skill
+      await this._respondAndComplete(record, runSpan, abortCtl, opts.useModelResponder);
+      return this._toView(record);
+    } catch (err) {
+      await this._handleRunError(record, runSpan, err, abortCtl.signal);
+      return this._toView(record);
+    }
+  }
+
+  private async _driveRecoveredPlan(
+    record: InternalRunRecord,
+    runSpan: AgentSpan,
+    abortCtl: AbortController
+  ): Promise<AgentRunView> {
+    const ctx: ExecutionContext = {
+      organizationId: record.tenantId,
+      userId: record.userId,
+      userRoles: record.userRoles,
+      signal: abortCtl.signal,
+      runCache: new Map()
+    };
+
+    try {
+      // Transition cleanly from PAUSED/ACTING/etc. if needed
+      if (record.fsm.state === 'PAUSED') {
+        await this._transition(record, 'ACTING', 'Resuming interrupted run at step boundary.');
+      } else if (record.fsm.state === 'OBSERVING') {
+        await this._transition(record, 'ACTING', 'Resuming interrupted run at step boundary.');
+      } else if (record.fsm.state === 'PLANNING' || record.fsm.state === 'REPLANNING') {
+        await this._transition(record, 'ACTING', 'Resuming interrupted run at step boundary.');
+      }
+
+      await this._executePlanLoop(record, runSpan, abortCtl, ctx);
+      if (record.fsm.state === 'AWAITING_USER' || record.fsm.state === 'AWAITING_APPROVAL') {
+        this._tracer.endSpan(runSpan, 'OK');
+        return this._toView(record);
+      }
+      await this._respondAndComplete(record, runSpan, abortCtl, this._useModelResponder);
+      return this._toView(record);
+    } catch (err) {
+      await this._handleRunError(record, runSpan, err, abortCtl.signal);
+      return this._toView(record);
+    }
+  }
+
+  private async _executePlanLoop(
+    record: InternalRunRecord,
+    runSpan: AgentSpan,
+    abortCtl: AbortController,
+    ctx: ExecutionContext
+  ): Promise<void> {
+    let plan = record.activePlan!;
+    let stepIndex = 0;
+    let replansUsed = record.revisions.length;
+
+    while (stepIndex < plan.steps.length) {
+      this._checkAbortedOrWallClock(record, abortCtl.signal);
+      const step = plan.steps[stepIndex]!;
+      const existingStep = record.steps.find(
+        (s) => s.stepId === step.stepId && s.revision === plan.revision
+      );
+
+      // Skip already-completed steps when recovering from crash or after partial replan!
+      if (existingStep && existingStep.status === 'COMPLETED') {
+        stepIndex += 1;
+        continue;
+      }
+
+      if (record.fsm.state !== 'ACTING') {
+        await this._transition(record, 'ACTING', `Executing step ${step.stepId} (${step.tool}).`);
+      }
+
+      const stepSpan = this._tracer.startSpan({
+        runId: record.runId,
+        traceId: record.traceId,
+        parentSpanId: runSpan.spanId,
+        kind: 'step',
+        name: `step.${step.stepId}`,
+        attributes: { 'step.tool': step.tool, 'step.number': step.stepNumber }
+      });
+
+      record.budgets.consumeStep();
+      const stepState = this._ensureStepState(record, step, plan.revision);
+      stepState.status = 'RUNNING';
+      await this._persistStep(record.runId, record.tenantId, stepState);
+
+      await this._eventBus.emit({
+        runId: record.runId,
+        tenantId: record.tenantId,
+        type: 'step.started',
+        stepId: step.stepId,
+        status: 'RUNNING',
+        summary: step.purpose,
+        purpose: step.purpose,
+        budget: record.budgets.snapshot(),
+        visibility: 'user',
+        allowedIdentifiers: record.goal?.entities
+      });
+
+      await this._eventBus.emit({
+        runId: record.runId,
+        tenantId: record.tenantId,
+        type: 'tool.selected',
+        stepId: step.stepId,
+        status: 'RUNNING',
+        summary: `Selected tool ${step.tool}`,
+        purpose: step.purpose,
+        tool: {
+          name: step.tool,
+          version: this.registry.get(step.tool)?.version ?? '1.0',
+          argsRedacted: redactUnknown(step.args, record.goal?.entities) as Record<string, unknown>,
+          attempt: stepState.attempt + 1
+        },
+        budget: record.budgets.snapshot(),
+        visibility: 'details',
+        allowedIdentifiers: record.goal?.entities
+      });
+
+      let attempt = 1;
+      let moveToNextStep = false;
+      let finishPlanEarly = false;
+
+      while (true) {
+        this._checkAbortedOrWallClock(record, abortCtl.signal);
+        if (record.fsm.state === 'OBSERVING') {
+          await this._transition(record, 'ACTING', `Retrying step ${step.stepId} (attempt ${attempt}).`);
+        }
+
+        stepState.attempt = attempt;
+        const toolSpan = this._tracer.startSpan({
+          runId: record.runId,
+          traceId: record.traceId,
+          parentSpanId: stepSpan.spanId,
+          kind: 'tool',
+          name: step.tool,
+          attributes: { 'tool.attempt': attempt, 'step.id': step.stepId }
+        });
+
+        const outcome = await this._executor.executeAttempt({
+          runId: record.runId,
+          step,
+          ctx,
+          budgets: record.budgets,
+          runSignal: abortCtl.signal
+        });
+
+        this._tracer.endSpan(
+          toolSpan,
+          outcome.status === 'SUCCESS' ? 'OK' : 'ERROR',
+          outcome.errorMessage,
+          {
+            'tool.from_cache': outcome.fromIdempotencyCache,
+            'tool.duration_ms': outcome.durationMs
+          }
+        );
+
+        await this._transition(record, 'OBSERVING', `Observing outcome of ${step.stepId} (attempt ${attempt}).`);
+
+        await this._eventBus.emit({
+          runId: record.runId,
+          tenantId: record.tenantId,
+          type: 'tool.result',
+          stepId: step.stepId,
+          status: outcome.status,
+          summary:
+            outcome.status === 'SUCCESS'
+              ? `${step.tool} completed in ${outcome.durationMs}ms${outcome.fromIdempotencyCache ? ' (cached)' : ''}.`
+              : `${step.tool} failed (${outcome.errorCode ?? 'ERROR'}): ${outcome.errorMessage ?? 'error'}`,
+          tool: {
+            name: step.tool,
+            version: this.registry.get(step.tool)?.version ?? '1.0',
+            argsRedacted: redactUnknown(step.args, record.goal?.entities) as Record<string, unknown>,
+            durationMs: outcome.durationMs,
+            attempt
+          },
+          ...(outcome.outputDigest ? { outputDigest: outcome.outputDigest } : {}),
+          budget: record.budgets.snapshot(),
+          visibility: 'details',
+          allowedIdentifiers: record.goal?.entities
+        });
+
+        const toolMaxRetries = this.registry.get(step.tool)?.retry?.max;
+        const observation: ObservationOutcome = this._observer.evaluate({
+          step,
+          stepIndex,
+          plan,
+          goal: record.goal,
+          attempt,
+          maxToolRetries:
+            typeof toolMaxRetries === 'number'
+              ? Math.min(this._maxToolRetries, toolMaxRetries)
+              : this._maxToolRetries,
+          outcome,
+          replansUsed,
+          maxReplans: record.budgets.limits.maxReplans,
+          priorResults: record.toolResults
+        });
+
+        for (const w of observation.qualityWarnings) {
+          if (!record.qualityWarnings.includes(w)) {
+            record.qualityWarnings.push(w);
+          }
+        }
+
+        stepState.durationMs = (stepState.durationMs ?? 0) + outcome.durationMs;
+        stepState.outputDigest = outcome.outputDigest;
+        stepState.errorCode = outcome.errorCode ?? null;
+        stepState.errorMessage = outcome.errorMessage ?? null;
+        stepState.verdict = observation.verdict;
+        stepState.verdictReason = observation.reason;
+
+        await this._eventBus.emit({
+          runId: record.runId,
+          tenantId: record.tenantId,
+          type: 'observation.evaluated',
+          stepId: step.stepId,
+          status: observation.verdict,
+          summary: observation.reason,
+          outputDigest: {
+            verdict: observation.verdict,
+            reasonCode: observation.reasonCode,
+            matchedEntities: observation.matchedEntities,
+            matchedMetrics: observation.matchedMetrics,
+            warningCount: observation.qualityWarnings.length
+          },
+          budget: record.budgets.snapshot(),
+          visibility: 'user',
+          allowedIdentifiers: record.goal?.entities
+        });
+
+        if (observation.verdict === 'RETRY') {
+          await this._persistStep(record.runId, record.tenantId, stepState);
+          const delayMs = backoffDelayMs(attempt, this._retryBaseDelayMs, this._retryJitterMs);
+          await sleepWithAbort(delayMs, abortCtl.signal);
+          attempt += 1;
+          continue;
+        }
+
+        if (observation.verdict === 'CONTINUE' || observation.verdict === 'FINISH') {
+          if (outcome.status === 'SUCCESS' && outcome.result) {
+            this._captureToolOutcome(record, step.tool, outcome.result);
+          }
+          stepState.status = 'COMPLETED';
+          stepState.errorCode = null;
+          stepState.errorMessage = null;
+          await this._persistStep(record.runId, record.tenantId, stepState);
+          this._tracer.endSpan(stepSpan, 'OK', undefined, { 'step.verdict': observation.verdict });
+
+          if (observation.verdict === 'FINISH') {
+            finishPlanEarly = true;
+          } else {
+            moveToNextStep = true;
+          }
+          break;
+        }
+
+        if (observation.verdict === 'ASK_USER') {
+          stepState.status = 'COMPLETED';
+          await this._persistStep(record.runId, record.tenantId, stepState);
+          this._tracer.endSpan(stepSpan, 'OK', undefined, { 'step.verdict': 'ASK_USER' });
+          if (observation.clarificationQuestion) {
+            record.clarificationQuestions = [observation.clarificationQuestion];
+          }
+          await this._transition(record, 'AWAITING_USER', observation.reason);
+          await this._eventBus.emit({
+            runId: record.runId,
+            tenantId: record.tenantId,
+            type: 'clarification.requested',
+            stepId: step.stepId,
+            status: 'AWAITING_USER',
+            summary: observation.clarificationQuestion?.question ?? observation.reason,
+            budget: record.budgets.snapshot(),
+            visibility: 'user'
+          });
+          return;
+        }
+
+        if (observation.verdict === 'REPLAN') {
+          await this._transition(record, 'REPLANNING', observation.reason);
+          const replanResult = this._replanner.revise({
+            currentPlan: plan,
+            failedStepIndex: stepIndex,
+            observation,
+            budgets: record.budgets,
+            ctx
+          });
+
+          replansUsed = replanResult.revisionRecord.revision;
+          record.revisions.push(replanResult.revisionRecord);
+          record.activePlan = replanResult.plan;
+          plan = replanResult.plan;
+
+          stepState.status = outcome.status === 'SUCCESS' ? 'COMPLETED' : 'SKIPPED';
+          await this._persistStep(record.runId, record.tenantId, stepState);
+          this._tracer.endSpan(
+            stepSpan,
+            outcome.status === 'SUCCESS' ? 'OK' : 'ERROR',
+            outcome.errorMessage,
+            { 'step.verdict': 'REPLAN' }
+          );
+
+          // Add new step placeholders for any newly added steps
+          for (const ns of replanResult.plan.steps) {
+            this._ensureStepState(record, ns, replanResult.plan.revision);
+          }
+          await this._persistReplan(record, replanResult.revisionRecord);
+
+          await this._eventBus.emit({
+            runId: record.runId,
+            tenantId: record.tenantId,
+            type: 'plan.revised',
+            stepId: step.stepId,
+            status: 'REPLANNING',
+            summary: `Plan revision #${replanResult.revisionRecord.revision}: ${replanResult.revisionRecord.reason}`,
+            outputDigest: {
+              revision: replanResult.revisionRecord.revision,
+              diff: replanResult.revisionRecord.diff
+            },
+            budget: record.budgets.snapshot(),
+            visibility: 'user'
+          });
+
+          if (replanResult.requiresApproval) {
+            await this._transition(record, 'AWAITING_APPROVAL', replanResult.approvalReasons.join('; '));
+            await this._eventBus.emit({
+              runId: record.runId,
+              tenantId: record.tenantId,
+              type: 'approval.requested',
+              status: 'AWAITING_APPROVAL',
+              summary: `Replan requires policy approval: ${replanResult.approvalReasons.join('; ')}`,
+              budget: record.budgets.snapshot(),
+              visibility: 'user'
+            });
+            return;
+          }
+
+          // Advance to the next step in the revised plan (after completed prefix).
+          stepIndex = 0;
+          while (
+            stepIndex < plan.steps.length &&
+            record.steps.some(
+              (s) => s.stepId === plan.steps[stepIndex]!.stepId && s.status === 'COMPLETED'
+            )
+          ) {
+            stepIndex += 1;
+          }
+          break;
+        }
+
+        // observation.verdict === 'FAIL'
+        stepState.status = 'FAILED';
+        await this._persistStep(record.runId, record.tenantId, stepState);
+        this._tracer.endSpan(stepSpan, 'ERROR', observation.reason, { 'step.verdict': 'FAIL' });
+
+        if (observation.reasonCode === 'CANCELLED') {
+          const cancelErr = new Error(observation.reason);
+          (cancelErr as any).isCancelled = true;
+          throw cancelErr;
+        }
+        const failErr = new Error(observation.reason);
+        (failErr as any).failureCode = this._mapReasonCodeToFailureCode(observation.reasonCode);
+        throw failErr;
+      }
+
+      if (finishPlanEarly) {
+        break;
+      }
+      if (moveToNextStep) {
+        stepIndex += 1;
+      }
+    }
+  }
+
+  private async _respondAndComplete(
+    record: InternalRunRecord,
+    runSpan: AgentSpan,
+    abortCtl: AbortController,
+    useModelResponder: boolean
+  ): Promise<void> {
+    this._checkAbortedOrWallClock(record, abortCtl.signal);
+    if (record.fsm.state !== 'RESPONDING') {
+      await this._transition(record, 'RESPONDING', 'Composing verified answer and dashboard specification.');
+    }
+
+    const rows = extractObservedMetricRows(record.toolResults);
+    const allWarnings = [...new Set([...record.qualityWarnings, ...collectQualityWarnings(record.toolResults)])];
+    record.qualityWarnings = allWarnings;
+
+    // Compile dashboard when metric results exist and no dashboard tool already built/modified it
+    if (
+      !record.dashboardSpec &&
+      record.toolResults.length > 0 &&
+      (!record.goal || record.goal.taskType === 'create_dashboard' || record.goal.taskType === 'answer_question')
+    ) {
+      record.dashboardSpec = compileDashboardFromToolResults({
+        organizationId: record.tenantId,
+        userId: record.userId,
+        request: record.request,
+        goal: record.goal,
+        prompt: record.rawPrompt ?? undefined,
+        toolResults: record.toolResults
+      });
+    }
+
+    const skill = record.goal ? resolveSkillForGoal(record.goal) : null;
+    const composerAllowModel = skill ? skill.composerSettings.allowModelNarrative : true;
+    const citeProvenance = skill ? skill.composerSettings.citeProvenance : true;
+    const effectiveUseModel = useModelResponder && composerAllowModel;
+
+    let modelSpan: AgentSpan | undefined;
+    if (effectiveUseModel) {
+      modelSpan = this._tracer.startSpan({
+        runId: record.runId,
+        traceId: record.traceId,
+        parentSpanId: runSpan.spanId,
+        kind: 'model',
+        name: 'responder.compose'
+      });
+    }
+
+    try {
+      const composed = await this._responder.compose({
+        goal: record.goal,
+        rows,
+        comparisons: record.comparisons,
+        variances: record.variances,
+        trends: record.trends,
+        reports: record.reports,
+        directNotes: record.directNotes,
+        provenances: record.provenances,
+        qualityWarnings: allWarnings,
+        ctx: { tenant: record.tenantId, userId: record.userId, runId: record.runId },
+        budgets: record.budgets,
+        signal: abortCtl.signal,
+        useModel: effectiveUseModel,
+        citeProvenance
+      });
+      if (modelSpan) {
+        this._tracer.endSpan(modelSpan, 'OK', undefined, {
+          'responder.source': composed.source,
+          'responder.grounded': composed.grounded
+        });
+      }
+
+      record.finalAnswer = composed.text;
+      record.completionQuality = allWarnings.some((w) => !/synthetic/i.test(w))
+        ? 'WITH_CAVEATS'
+        : 'FULL';
+
+      await this._eventBus.emit({
+        runId: record.runId,
+        tenantId: record.tenantId,
+        type: 'response.composed',
+        status: 'RESPONDING',
+        summary: composed.text.slice(0, 480),
+        outputDigest: {
+          source: composed.source,
+          grounded: composed.grounded,
+          regenerations: composed.regenerations,
+          completionQuality: record.completionQuality
+        },
+        budget: record.budgets.snapshot(),
+        visibility: 'user',
+        allowedIdentifiers: record.goal?.entities
+      });
+
+      await this._finalizeCompleted(record, runSpan, 'Run completed successfully.');
+    } catch (err) {
+      if (modelSpan) this._tracer.endSpan(modelSpan, 'ERROR', (err as Error).message);
+      throw err;
+    }
+  }
+
+  private async _finalizeCompleted(
+    record: InternalRunRecord,
+    runSpan: AgentSpan,
+    reason: string
+  ): Promise<void> {
+    await this._transition(record, 'COMPLETED', reason);
+    record.finishedAt = new Date().toISOString();
+    await this._persistRun(record);
+    this._tracer.endSpan(runSpan, 'OK', undefined, {
+      'run.completion_quality': record.completionQuality ?? 'FULL'
+    });
+    await this._eventBus.emit({
+      runId: record.runId,
+      tenantId: record.tenantId,
+      type: 'run.completed',
+      status: 'COMPLETED',
+      summary: record.finalAnswer?.slice(0, 480) || reason,
+      outputDigest: {
+        completionQuality: record.completionQuality ?? 'FULL',
+        hasDashboard: Boolean(record.dashboardSpec)
+      },
+      budget: record.budgets.snapshot(),
+      visibility: 'user'
+    });
+    await this._writeAudit(record.tenantId, record.userId, 'AGENT_RUN_COMPLETED', record.runId, {
+      completionQuality: record.completionQuality,
+      steps: record.budgets.snapshot().steps,
+      replans: record.budgets.snapshot().replans
+    });
+  }
+
+  private async _finalizeCancelled(record: InternalRunRecord, reason: string): Promise<void> {
+    if (!record.fsm.isTerminal) {
+      record.fsm.transitionTo('CANCELLED', reason);
+    }
+    record.failureReason = reason;
+    record.finishedAt = new Date().toISOString();
+    for (const st of record.steps) {
+      if (st.status === 'PENDING' || st.status === 'RUNNING') {
+        st.status = 'CANCELLED';
+        await this._persistStep(record.runId, record.tenantId, st);
+      }
+    }
+    await this._persistRun(record);
+    await this._eventBus.emit({
+      runId: record.runId,
+      tenantId: record.tenantId,
+      type: 'run.cancelled',
+      status: 'CANCELLED',
+      summary: reason,
+      budget: record.budgets.snapshot(),
+      visibility: 'user'
+    });
+    await this._writeAudit(record.tenantId, record.userId, 'AGENT_RUN_CANCELLED', record.runId, {
+      reason
+    });
+  }
+
+  private async _handleRunError(
+    record: InternalRunRecord,
+    runSpan: AgentSpan,
+    err: unknown,
+    signal: AbortSignal
+  ): Promise<void> {
+    const e = err as any;
+    if (signal.aborted || e?.isCancelled || e?.name === 'AbortError') {
+      const reason = typeof signal.reason === 'string'
+        ? signal.reason
+        : signal.reason instanceof Error
+          ? signal.reason.message
+          : 'Run cancelled by user.';
+      this._tracer.endSpan(runSpan, 'ERROR', reason);
+      await this._finalizeCancelled(record, reason);
+      return;
+    }
+
+    let failureCode: RunFailureCode = 'UNRECOVERABLE';
+    if (err instanceof BudgetExceededError) {
+      failureCode = err.failureCode;
+    } else if (err instanceof PlanValidationError) {
+      failureCode = err.failureCode;
+    } else if (err instanceof LLMError) {
+      failureCode = 'MODEL_ERROR';
+    } else if (e?.failureCode) {
+      failureCode = e.failureCode;
+    }
+
+    const message = (err as Error)?.message || 'Run failed unexpectedly.';
+    if (!record.fsm.isTerminal) {
+      record.fsm.transitionTo('FAILED', `${failureCode}: ${message}`);
+    }
+    record.failureCode = failureCode;
+    record.failureReason = message.slice(0, 480);
+    record.finishedAt = new Date().toISOString();
+
+    for (const st of record.steps) {
+      if (st.status === 'RUNNING') {
+        st.status = 'FAILED';
+        st.errorCode = failureCode;
+        st.errorMessage = record.failureReason;
+        await this._persistStep(record.runId, record.tenantId, st);
+      }
+    }
+
+    await this._persistRun(record);
+    this._tracer.endSpan(runSpan, 'ERROR', record.failureReason, { 'run.failure_code': failureCode });
+    await this._eventBus.emit({
+      runId: record.runId,
+      tenantId: record.tenantId,
+      type: 'run.failed',
+      status: 'FAILED',
+      summary: `${failureCode}: ${record.failureReason}`,
+      outputDigest: { failureCode },
+      budget: record.budgets.snapshot(),
+      visibility: 'user'
+    });
+    await this._writeAudit(record.tenantId, record.userId, 'AGENT_RUN_FAILED', record.runId, {
+      failureCode,
+      steps: record.budgets.snapshot().steps
+    });
+  }
+
+  // ─── Guards & Helpers ───────────────────────────────────────────────────────
+
+  private _checkAbortedOrWallClock(record: InternalRunRecord, signal: AbortSignal): void {
+    if (signal.aborted) {
+      const cancelErr = new Error(
+        signal.reason instanceof Error ? signal.reason.message : 'Run cancelled by user.'
+      );
+      (cancelErr as any).isCancelled = true;
+      throw cancelErr;
+    }
+    record.budgets.checkWallClock();
+  }
+
+  private _mapReasonCodeToFailureCode(reasonCode: string): RunFailureCode {
+    if (reasonCode.startsWith('BUDGET_')) return reasonCode as RunFailureCode;
+    if (reasonCode === 'TOOL_TIMEOUT') return 'TOOL_TIMEOUT';
+    if (reasonCode === 'AUTHZ_DENIED' || reasonCode === 'ACCESS_DENIED' || reasonCode === 'AUTH') return 'AUTHZ_DENIED';
+    if (reasonCode === 'VALIDATION_ERROR') return 'VALIDATION_ERROR';
+    if (reasonCode.includes('TOOL') || reasonCode.includes('EMPTY')) return 'TOOL_ERROR';
+    return 'UNRECOVERABLE';
+  }
+
+  private async _transition(record: InternalRunRecord, next: RunState, reason: string): Promise<void> {
+    record.fsm.transitionTo(next, reason);
+    await this._persistRun(record);
+  }
+
+  private _assertContext(ctx: ExecutionContext): void {
+    if (!ctx.organizationId?.trim()) {
+      throw new Error('Missing verified organizationId in ExecutionContext.');
+    }
+    if (!ctx.userId?.trim()) {
+      throw new Error('Missing verified userId in ExecutionContext.');
+    }
+  }
+
+  private _enforceRateLimit(tenantId: string, userId: string): void {
+    const key = `${tenantId}:${userId}`;
+    const now = Date.now();
+    const cutoff = now - 60_000;
+    const recent = (this._rateBuckets.get(key) ?? []).filter((ts) => ts > cutoff);
+    if (recent.length >= this._rateLimitPerMin) {
+      throw new RunRateLimitError(
+        `Rate limit exceeded: at most ${this._rateLimitPerMin} agent runs per minute per user.`
+      );
+    }
+    recent.push(now);
+    this._rateBuckets.set(key, recent);
+  }
+
+  private _enforceConcurrencyLimit(tenantId: string, userId: string): void {
+    const active = this.getActiveRunCount(tenantId, userId);
+    if (active >= this._maxConcurrentPerUser) {
+      throw new RunConcurrencyError(
+        `Concurrency limit exceeded: at most ${this._maxConcurrentPerUser} active runs per user.`
+      );
+    }
+  }
+
+  private _initializeStepStates(
+    plan: AgentPlan,
+    _tenantId: string,
+    _runId: string
+  ): StoredStepState[] {
+    return plan.steps.map((s) => ({
+      stepId: s.stepId,
+      stepNumber: s.stepNumber,
+      revision: plan.revision,
+      tool: s.tool,
+      purpose: s.purpose,
+      args: s.args,
+      idempotencyKey: '',
+      status: 'PENDING',
+      attempt: 0,
+      durationMs: null,
+      errorCode: null,
+      errorMessage: null,
+      verdict: null,
+      verdictReason: null,
+      outputDigest: null
+    }));
+  }
+
+  private _ensureStepState(
+    record: InternalRunRecord,
+    step: PlanStep,
+    revision: number
+  ): StoredStepState {
+    let existing = record.steps.find(
+      (s) => s.stepId === step.stepId && s.revision === revision
+    );
+    if (!existing) {
+      existing = {
+        stepId: step.stepId,
+        stepNumber: step.stepNumber,
+        revision,
+        tool: step.tool,
+        purpose: step.purpose,
+        args: step.args,
+        idempotencyKey: '',
+        status: 'PENDING',
+        attempt: 0,
+        durationMs: null,
+        errorCode: null,
+        errorMessage: null,
+        verdict: null,
+        verdictReason: null,
+        outputDigest: null
+      };
+      record.steps.push(existing);
+    }
+    return existing;
+  }
+
+  // ─── Persistence ────────────────────────────────────────────────────────────
+
+  private async _persistRun(record: InternalRunRecord): Promise<void> {
+    await runDb(async (db) => {
+      const existing = await db.run(
+        SELECT.from('sria.finance.AgentRuns').columns('ID').where({ ID: record.runId }).limit(1)
+      );
+      const payload = {
+        tenantId: record.tenantId,
+        userId: record.userId,
+        state: record.fsm.state,
+        idempotencyKey: record.idempotencyKey,
+        promptDigest: record.promptDigest,
+        goalJson: record.goal ? JSON.stringify(record.goal) : null,
+        activePlanJson: record.activePlan ? JSON.stringify(record.activePlan) : null,
+        budgetJson: JSON.stringify(record.budgets.limits),
+        usageJson: JSON.stringify(record.budgets.snapshot()),
+        completionQuality: record.completionQuality,
+        failureCode: record.failureCode,
+        failureReason: record.failureReason,
+        finalAnswer: record.finalAnswer,
+        dashboardSpecJson: record.dashboardSpec ? JSON.stringify(record.dashboardSpec) : null,
+        traceId: record.traceId,
+        startedAt: record.startedAt,
+        finishedAt: record.finishedAt
+      };
+      if (existing && existing.length > 0) {
+        await db.run(UPDATE('sria.finance.AgentRuns').set(payload).where({ ID: record.runId }));
+      } else {
+        await db.run(INSERT.into('sria.finance.AgentRuns').entries({ ID: record.runId, ...payload }));
+      }
+    });
+  }
+
+  private async _persistPlanAndSteps(record: InternalRunRecord): Promise<void> {
+    await this._persistRun(record);
+    for (const st of record.steps) {
+      await this._persistStep(record.runId, record.tenantId, st);
+    }
+  }
+
+  private async _persistStep(
+    runId: string,
+    tenantId: string,
+    st: StoredStepState
+  ): Promise<void> {
+    const rowId = deterministicUuid(`${runId}:${st.revision}:${st.stepId}`);
+    const idempKey =
+      st.idempotencyKey || sha256Hex(`${runId}:${st.stepId}:${st.tool}:${canonicalJson(st.args)}`);
+    st.idempotencyKey = idempKey;
+
+    await runDb(async (db) => {
+      const existing = await db.run(
+        SELECT.from('sria.finance.AgentSteps').columns('ID').where({ ID: rowId }).limit(1)
+      );
+      const rowData = {
+        run_ID: runId,
+        tenantId,
+        stepId: st.stepId,
+        stepNumber: st.stepNumber,
+        revision: st.revision,
+        tool: st.tool,
+        purpose: st.purpose.slice(0, 400),
+        argsJson: JSON.stringify(redactUnknown(st.args)),
+        idempotencyKey: idempKey,
+        status: st.status,
+        attempt: st.attempt,
+        durationMs: st.durationMs,
+        errorCode: st.errorCode,
+        errorMessage: st.errorMessage ? st.errorMessage.slice(0, 500) : null,
+        outputDigestJson: st.outputDigest ? JSON.stringify(st.outputDigest) : null,
+        verdict: st.verdict,
+        verdictReason: st.verdictReason ? st.verdictReason.slice(0, 400) : null
+      };
+      if (existing && existing.length > 0) {
+        await db.run(UPDATE('sria.finance.AgentSteps').set(rowData).where({ ID: rowId }));
+      } else {
+        await db.run(INSERT.into('sria.finance.AgentSteps').entries({ ID: rowId, ...rowData }));
+      }
+    });
+  }
+
+  private async _persistReplan(record: InternalRunRecord, rev: PlanRevisionView): Promise<void> {
+    await this._persistPlanAndSteps(record);
+    await runDb(async (db) => {
+      await db.run(
+        INSERT.into('sria.finance.PlanRevisions').entries({
+          ID: randomUUID(),
+          run_ID: record.runId,
+          tenantId: record.tenantId,
+          revision: rev.revision,
+          ts: rev.ts,
+          reason: rev.reason.slice(0, 400),
+          diffJson: JSON.stringify(rev.diff),
+          planJson: JSON.stringify(record.activePlan)
+        })
+      );
+    });
+  }
+
+  private async _writeAudit(
+    organizationId: string,
+    userId: string,
+    action: string,
+    targetId: string,
+    details: Record<string, unknown>
+  ): Promise<void> {
+    await runDb(async (db) => {
+      await db.run(
+        INSERT.into('sria.finance.AuditEvents').entries({
+          ID: randomUUID(),
+          organizationId,
+          workspaceId: 'agent-runtime',
+          userId,
+          action,
+          targetId,
+          sourceSystem: 'AgentRuntime',
+          metricVersion: 'g2-05',
+          details: JSON.stringify(redactUnknown(details)).slice(0, 1000)
+        })
+      );
+    });
+  }
+
+  private async _findByIdempotencyKey(
+    tenantId: string,
+    userId: string,
+    idempotencyKey: string
+  ): Promise<InternalRunRecord | null> {
+    for (const r of this._runs.values()) {
+      if (r.tenantId === tenantId && r.userId === userId && r.idempotencyKey === idempotencyKey) {
+        return r;
+      }
+    }
+    const row = await runDb(async (db) => {
+      const rows = await db.run(
+        SELECT.from('sria.finance.AgentRuns')
+          .where({ tenantId, userId, idempotencyKey })
+          .orderBy('startedAt desc')
+          .limit(1)
+      );
+      return rows?.[0] ?? null;
+    });
+    if (!row) return null;
+    const rec = await this._hydrateRecordFromDbRow(row);
+    this._runs.set(rec.runId, rec);
+    return rec;
+  }
+
+  private async _loadOwnedRun(runId: string, ctx: ExecutionContext): Promise<InternalRunRecord> {
+    const inMem = this._runs.get(runId);
+    if (inMem) {
+      if (inMem.tenantId !== ctx.organizationId || inMem.userId !== ctx.userId) {
+        throw new RunNotFoundError(runId);
+      }
+      return inMem;
+    }
+
+    const row = await runDb(async (db) => {
+      const rows = await db.run(
+        SELECT.from('sria.finance.AgentRuns')
+          .where({ ID: runId, tenantId: ctx.organizationId, userId: ctx.userId })
+          .limit(1)
+      );
+      return rows?.[0] ?? null;
+    });
+    if (!row) {
+      throw new RunNotFoundError(runId);
+    }
+    const rec = await this._hydrateRecordFromDbRow(row);
+    this._runs.set(runId, rec);
+    return rec;
+  }
+
+  private async _hydrateRecordFromDbRow(row: any): Promise<InternalRunRecord> {
+    const budgetLimits = row.budgetJson ? JSON.parse(row.budgetJson) : DEFAULT_RUN_BUDGET;
+    const usage = row.usageJson ? JSON.parse(row.usageJson) : {};
+    const stepRows = await runDb(async (db) => {
+      return db.run(
+        SELECT.from('sria.finance.AgentSteps')
+          .where({ run_ID: row.ID, tenantId: row.tenantId })
+          .orderBy('revision asc, stepNumber asc')
+      );
+    });
+    const revRows = await runDb(async (db) => {
+      return db.run(
+        SELECT.from('sria.finance.PlanRevisions')
+          .where({ run_ID: row.ID, tenantId: row.tenantId })
+          .orderBy('revision asc')
+      );
+    });
+
+    const steps: StoredStepState[] = (stepRows ?? []).map((s: any) => ({
+      stepId: s.stepId,
+      stepNumber: Number(s.stepNumber),
+      revision: Number(s.revision),
+      tool: s.tool,
+      purpose: s.purpose,
+      args: s.argsJson ? JSON.parse(s.argsJson) : {},
+      idempotencyKey: s.idempotencyKey,
+      status: s.status as StepStatus,
+      attempt: Number(s.attempt ?? 0),
+      durationMs: s.durationMs !== null && s.durationMs !== undefined ? Number(s.durationMs) : null,
+      errorCode: s.errorCode ?? null,
+      errorMessage: s.errorMessage ?? null,
+      verdict: s.verdict ?? null,
+      verdictReason: s.verdictReason ?? null,
+      outputDigest: s.outputDigestJson ? JSON.parse(s.outputDigestJson) : null
+    }));
+
+    const revisions: PlanRevisionView[] = (revRows ?? []).map((rv: any) => ({
+      revision: Number(rv.revision),
+      ts: typeof rv.ts === 'string' ? rv.ts : new Date(rv.ts).toISOString(),
+      reason: rv.reason,
+      diff: rv.diffJson ? JSON.parse(rv.diffJson) : { added: [], removed: [], modified: [] }
+    }));
+
+    return {
+      runId: row.ID,
+      tenantId: row.tenantId,
+      userId: row.userId,
+      userRoles: ['FinanceAnalyst'],
+      idempotencyKey: row.idempotencyKey ?? null,
+      rawPrompt: null,
+      promptDigest: row.promptDigest ?? null,
+      fsm: RunStateMachine.restore(row.state as RunState, []),
+      goal: row.goalJson ? JSON.parse(row.goalJson) : null,
+      activePlan: row.activePlanJson ? JSON.parse(row.activePlanJson) : null,
+      budgets: BudgetTracker.fromUsage(budgetLimits, usage),
+      completionQuality: (row.completionQuality as CompletionQuality) ?? null,
+      failureCode: (row.failureCode as RunFailureCode) ?? null,
+      failureReason: row.failureReason ?? null,
+      finalAnswer: row.finalAnswer ?? null,
+      dashboardSpec: row.dashboardSpecJson ? JSON.parse(row.dashboardSpecJson) : null,
+      traceId: row.traceId ?? randomUUID(),
+      startedAt: row.startedAt ? new Date(row.startedAt).toISOString() : new Date().toISOString(),
+      finishedAt: row.finishedAt ? new Date(row.finishedAt).toISOString() : null,
+      steps,
+      revisions,
+      toolResults: [],
+      comparisons: [],
+      variances: [],
+      trends: [],
+      reports: [],
+      provenances: [],
+      directNotes: [],
+      artifacts: {},
+      qualityWarnings: [],
+      clarificationQuestions: []
+    };
+  }
+
+  private _captureToolOutcome(record: InternalRunRecord, toolName: string, result: unknown): void {
+    const r = result as Record<string, any>;
+    switch (toolName) {
+      case 'get_finance_metrics':
+        record.toolResults.push(result as GetFinanceMetricsResult);
+        if (r.provenance) record.provenances.push(r.provenance as ProvenanceV2);
+        return;
+      case 'compare_entities':
+      case 'compare_periods':
+        record.comparisons.push(result as ComparisonResult);
+        record.artifacts.comparison = result;
+        if (Array.isArray(r.provenances)) {
+          for (const p of r.provenances) record.provenances.push(p as ProvenanceV2);
+        }
+        return;
+      case 'explain_variance':
+        record.variances.push(result as ExplainVarianceResult);
+        record.artifacts.variance = result;
+        return;
+      case 'analyze_trend':
+        record.trends.push(result as AnalyzeTrendResult);
+        record.artifacts.trend = result;
+        return;
+      case 'get_finance_breakdown':
+        record.artifacts.breakdown = result;
+        if (r.provenance) record.provenances.push(r.provenance as ProvenanceV2);
+        return;
+      case 'detect_anomalies':
+        record.artifacts.anomalies = result;
+        return;
+      case 'build_report':
+        record.reports.push(result as ReportDocument);
+        record.artifacts.report = result;
+        if (r.provenance) record.provenances.push(r.provenance as ProvenanceV2);
+        return;
+      case 'export_report':
+        record.artifacts.export = result;
+        return;
+      case 'get_metric_definition':
+        record.artifacts.metricDefinition = result;
+        if (typeof r.explanation === 'string' && r.explanation.length > 0) {
+          record.directNotes.push(r.explanation);
+        }
+        return;
+      case 'search_glossary':
+        record.artifacts.glossary = result;
+        if (typeof r.exactResolution?.message === 'string' && r.exactResolution.message.length > 0) {
+          record.directNotes.push(r.exactResolution.message);
+        }
+        return;
+      case 'get_data_provenance':
+        record.artifacts.provenance = result;
+        if (r.provenance) record.provenances.push(r.provenance as ProvenanceV2);
+        if (typeof r.citation === 'string' && r.citation.length > 0) {
+          record.directNotes.push(r.citation);
+        }
+        return;
+      case 'create_dashboard':
+        if (r.dashboardSpec) record.dashboardSpec = r.dashboardSpec as DashboardSpec;
+        record.artifacts.createDashboard = result;
+        return;
+      case 'modify_dashboard':
+        if (r.dashboardSpec) record.dashboardSpec = r.dashboardSpec as DashboardSpec;
+        record.artifacts.modifyResult = result;
+        if (typeof r.summary === 'string' && r.summary.length > 0) {
+          record.directNotes.push(r.summary);
+        }
+        return;
+      case 'save_dashboard':
+      case 'reopen_dashboard':
+      case 'refresh_dashboard':
+        if (r.dashboardSpec) record.dashboardSpec = r.dashboardSpec as DashboardSpec;
+        record.artifacts.dashboardAction = result;
+        if (typeof r.summary === 'string' && r.summary.length > 0) {
+          record.directNotes.push(r.summary);
+        }
+        return;
+      case 'get_run_status':
+        record.artifacts.runStatus = result;
+        return;
+      default:
+        record.artifacts[toolName] = result;
+    }
+  }
+
+  private async _hydrateViewFromDbRow(row: any): Promise<AgentRunView> {
+    const rec = await this._hydrateRecordFromDbRow(row);
+    return this._toView(rec);
+  }
+
+  private _toView(record: InternalRunRecord): AgentRunView {
+    const stepsView: AgentStepView[] = record.steps.map((s) => {
+      const manifest = this.registry.get(s.tool);
+      return {
+        stepId: s.stepId,
+        stepNumber: s.stepNumber,
+        revision: s.revision,
+        tool: s.tool,
+        ...(manifest
+          ? {
+              family: manifest.family,
+              priority: manifest.priority,
+              risk: manifest.risk,
+              dataClass: manifest.dataClass
+            }
+          : {}),
+        purpose: s.purpose,
+        status: s.status,
+        attempt: s.attempt,
+        durationMs: s.durationMs,
+        errorCode: s.errorCode,
+        errorMessage: s.errorMessage,
+        verdict: s.verdict,
+        verdictReason: s.verdictReason,
+        outputDigest: s.outputDigest
+      };
+    });
+
+    return AgentRunViewSchema.parse({
+      runId: record.runId,
+      state: record.fsm.state,
+      promptDigest: record.promptDigest,
+      goal: record.goal as unknown as Record<string, unknown> | null,
+      plan: record.activePlan as unknown as Record<string, unknown> | null,
+      budget: record.budgets.limits,
+      usage: record.budgets.snapshot(),
+      completionQuality: record.completionQuality,
+      failureCode: record.failureCode,
+      failureReason: record.failureReason,
+      finalAnswer: record.finalAnswer,
+      dashboardSpec: record.dashboardSpec as unknown as Record<string, unknown> | null,
+      ...(Object.keys(record.artifacts).length > 0 ? { artifacts: record.artifacts } : {}),
+      steps: stepsView,
+      revisions: record.revisions,
+      traceId: record.traceId,
+      startedAt: record.startedAt,
+      finishedAt: record.finishedAt
+    });
+  }
+}
+
+let sharedRunEngine: RunEngine | undefined;
+
+export function getRunEngine(): RunEngine {
+  if (!sharedRunEngine) {
+    sharedRunEngine = new RunEngine();
+  }
+  return sharedRunEngine;
+}
+
+export function resetRunEngine(): void {
+  sharedRunEngine = undefined;
+}
