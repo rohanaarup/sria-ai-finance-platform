@@ -1,7 +1,15 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { toast } from 'sonner';
 import { DashboardSpecSchema } from '@sria/contracts';
-import type { AgentGoal, DashboardSpec, ClarificationQuestion, MetricResult, MetricId } from '@sria/contracts';
+import type {
+  AgentGoal,
+  DashboardSpec,
+  ClarificationQuestion,
+  MemorySnapshot,
+  MetricResult,
+  MetricId,
+  PreferenceKey,
+} from '@sria/contracts';
 import type { AppNavView } from '../components/layout/AppShell';
 import type { ProgressStep } from '../components/ai/WorkflowProgressIndicator';
 import type { DashboardTemplate } from '../components/ai/TemplateGallery';
@@ -170,6 +178,16 @@ export function useFinanceWorkspace() {
 
   const [renameDialogOpen, setRenameDialogOpen] = useState(false);
   const [shareDialogOpen, setShareDialogOpen] = useState(false);
+  const [memorySnapshot, setMemorySnapshot] = useState<MemorySnapshot | null>(null);
+
+  const loadMemorySnapshot = useCallback(async () => {
+    try {
+      const snap = await ApiClient.getMemory();
+      setMemorySnapshot(snap);
+    } catch {
+      // Safe fallback when backend unavailable
+    }
+  }, []);
 
   const loadSupplementalBreakdowns = useCallback(
     async (
@@ -209,6 +227,7 @@ export function useFinanceWorkspace() {
     ApiClient.getSystemStatus().then(setSystemStatus);
     ApiClient.getApprovedMetrics().then(setApprovedMetrics);
     loadSavedDashboards();
+    loadMemorySnapshot();
     loadSupplementalBreakdowns(
       '1000',
       2026,
@@ -216,7 +235,7 @@ export function useFinanceWorkspace() {
       ['total_revenue', 'total_expenses', 'net_profit', 'profit_margin'],
       false
     );
-  }, [loadSavedDashboards, loadSupplementalBreakdowns]);
+  }, [loadMemorySnapshot, loadSavedDashboards, loadSupplementalBreakdowns]);
 
   const recordRecent = useCallback((spec: DashboardSpec, cmpMode: boolean) => {
     setRecentDashboards((prev) => {
@@ -318,9 +337,12 @@ export function useFinanceWorkspace() {
             const wantsComparison = Boolean(activeRunOptionsRef.current.compareEntities);
 
             void loadSupplementalBreakdowns(companyCode, fiscalYear, periodFrom, metricIds, wantsComparison);
+            const prefChart =
+              modifyResult?.preferredChartMode ??
+              (r.artifacts?.['preferredChartMode'] as 'bar' | 'line' | 'area' | 'donut' | undefined);
             setCurrentSpec(compiled);
             setComparisonMode(wantsComparison);
-            setPreferredChartMode(modifyResult?.preferredChartMode);
+            setPreferredChartMode(prefChart);
             setIsStale(false);
             setActiveDashboardDbId(null);
             setHasUnsavedChanges(true);
@@ -336,8 +358,9 @@ export function useFinanceWorkspace() {
       } else if (r.finalAnswer) {
         setExplanationNote(r.finalAnswer);
       }
+      void loadMemorySnapshot();
     }
-  }, [agent.run, loadSupplementalBreakdowns, recordRecent]);
+  }, [agent.run, loadMemorySnapshot, loadSupplementalBreakdowns, recordRecent]);
 
   const handlePromptSubmit = async (
     promptText: string,
@@ -674,6 +697,54 @@ export function useFinanceWorkspace() {
     exportJson: () => {
       exportSpecAsJson(currentSpec);
       toast.success('Exported DashboardSpec JSON');
+    },
+    memorySnapshot,
+    activeConversationId: agent.conversationId,
+    refreshMemorySnapshot: loadMemorySnapshot,
+    handleToggleMemory: async (enabled: boolean) => {
+      await ApiClient.toggleMemory(enabled);
+      await loadMemorySnapshot();
+      toast.success(enabled ? 'Memory enabled' : 'Memory disabled (stateless mode active)');
+    },
+    handleSavePreference: async (key: PreferenceKey, value: string, enabled = true) => {
+      await ApiClient.setPreference({ key, value, confirmed: true, enabled });
+      await loadMemorySnapshot();
+      toast.success(`Saved preference ${key}`);
+    },
+    handleDeletePreference: async (key: PreferenceKey) => {
+      await ApiClient.deletePreference(key);
+      await loadMemorySnapshot();
+      toast.success(`Deleted preference ${key}`);
+    },
+    handleSelectConversation: async (conversationId: string) => {
+      agent.setConversationId(conversationId);
+      const conv = await ApiClient.getConversation(conversationId);
+      if (conv.taskState.activeRunId) {
+        try {
+          await ApiClient.getAgentRun(conv.taskState.activeRunId);
+        } catch {
+          // Run may have expired cleanly
+        }
+      }
+      toast.success(`Switched to thread "${conv.title}"`);
+    },
+    handleNewConversation: () => {
+      agent.newConversation();
+      toast.info('Started a fresh conversation thread');
+    },
+    handleDeleteConversation: async (conversationId: string) => {
+      await ApiClient.deleteConversation(conversationId);
+      if (agent.conversationId === conversationId) {
+        agent.newConversation();
+      }
+      await loadMemorySnapshot();
+      toast.success('Conversation permanently deleted');
+    },
+    handleForgetAllMemory: async () => {
+      await ApiClient.forgetMemory('all');
+      agent.newConversation();
+      await loadMemorySnapshot();
+      toast.success('All remembered preferences and conversations erased');
     },
   };
 }

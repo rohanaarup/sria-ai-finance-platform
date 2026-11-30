@@ -20,6 +20,7 @@ import {
   Moon,
   Search,
   BookMarked,
+  Brain,
 } from 'lucide-react';
 import { clsx } from 'clsx';
 import { SriaLogo } from '../brand/SriaLogo';
@@ -52,6 +53,7 @@ interface AppShellProps {
   onOpenSystemSettings?: () => void;
   onOpenCommandPalette?: () => void;
   onOpenMetricCatalog?: () => void;
+  onOpenMemoryPanel?: () => void;
   theme: ThemeMode;
   onToggleTheme: () => void;
   systemStatus?: SystemHealthStatus | null;
@@ -75,6 +77,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   onOpenSystemSettings,
   onOpenCommandPalette,
   onOpenMetricCatalog,
+  onOpenMemoryPanel,
   theme,
   onToggleTheme,
   systemStatus,
@@ -293,6 +296,22 @@ export const AppShell: React.FC<AppShellProps> = ({
               >
                 <BookMarked size={16} className="sidebar__item-icon" />
                 {!collapsed && <span className="sidebar__item-label">Metric catalog</span>}
+              </button>
+            )}
+            {onOpenMemoryPanel && (
+              <button
+                type="button"
+                data-testid="sidebar-memory-btn"
+                onClick={() => {
+                  onOpenMemoryPanel();
+                  setMobileOpen(false);
+                }}
+                className="sidebar__item"
+                title="What SRIA remembers"
+                aria-haspopup="dialog"
+              >
+                <Brain size={16} className="sidebar__item-icon" />
+                {!collapsed && <span className="sidebar__item-label">What SRIA remembers</span>}
               </button>
             )}
             <a

@@ -14,6 +14,7 @@ export { mergeUniqueEvents, reduceRunFromEvent };
 
 export function useAgentRun() {
   const [run, setRun] = useState<AgentRunView | null>(null);
+  const [conversationId, setConversationId] = useState<string | null>(null);
   const [events, setEvents] = useState<AgentEvent[]>([]);
   const [streamMode, setStreamMode] = useState<'sse' | 'polling' | 'idle'>('idle');
   const [error, setError] = useState<string | null>(null);
@@ -150,6 +151,7 @@ export function useAgentRun() {
   const startRun = useCallback(
     async (input: {
       prompt?: string;
+      conversationId?: string;
       request?: DashboardRequest;
       currentSpec?: DashboardSpec;
       idempotencyKey?: string;
@@ -162,12 +164,19 @@ export function useAgentRun() {
       setEvents([]);
       lastSeqRef.current = 0;
 
-      const created = await ApiClient.startAgentRun(input);
+      const convToUse = input.conversationId ?? conversationId ?? undefined;
+      const created = await ApiClient.startAgentRun({
+        ...input,
+        ...(convToUse ? { conversationId: convToUse } : {}),
+      });
+      if (created.conversationId) {
+        setConversationId(created.conversationId);
+      }
       setRun(created);
       attachStream(created);
       return created;
     },
-    [attachStream, stopTransport]
+    [attachStream, conversationId, stopTransport]
   );
 
   const cancelRun = useCallback(
@@ -215,10 +224,23 @@ export function useAgentRun() {
     lastSeqRef.current = 0;
   }, [stopTransport]);
 
+  const newConversation = useCallback(() => {
+    stopTransport();
+    setConversationId(null);
+    setRun(null);
+    setEvents([]);
+    setStreamMode('idle');
+    setError(null);
+    lastSeqRef.current = 0;
+  }, [stopTransport]);
+
   const isRunning = run ? !TERMINAL_RUN_STATES.has(run.state) && run.state !== 'AWAITING_USER' && run.state !== 'AWAITING_APPROVAL' : false;
 
   return {
     run,
+    conversationId,
+    setConversationId,
+    newConversation,
     events,
     streamMode,
     isRunning,

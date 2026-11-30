@@ -52,6 +52,14 @@ const EnvSchema = z.object({
   AGENT_INTERRUPTED_POLICY: z.enum(['resume', 'fail']).default('resume'),
   AGENT_MAX_CONCURRENT_PER_USER: z.coerce.number().int().min(1).max(20).default(2),
   AGENT_RATE_LIMIT_PER_MIN: z.coerce.number().int().min(1).max(600).default(30),
+  // G2-07 Context, Memory & Compaction (retention defaults provisional pending D-13)
+  CONTEXT_MEMORY: z.enum(['on', 'off']).default('on'),
+  CONTEXT_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(30),
+  CONTEXT_SUMMARY_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(30),
+  PREFERENCE_RETENTION_DAYS: z.coerce.number().int().min(0).max(3650).default(0),
+  CONTEXT_MAX_TOKENS: z.coerce.number().int().min(1500).max(32_000).default(6700),
+  CONTEXT_COMPACT_AFTER_TURNS: z.coerce.number().int().min(2).max(50).default(4),
+  CONTEXT_RECENT_TURNS: z.coerce.number().int().min(1).max(10).default(3),
   AI_RUNTIME_API_KEY: z.string().min(1).optional(),
   AI_RUNTIME_ENDPOINT: z.string().url().optional(),
   AI_RUNTIME_MODEL: z.string().min(1).optional(),
@@ -95,6 +103,16 @@ export interface AppConfig {
   agentInterruptedPolicy: 'resume' | 'fail';
   agentMaxConcurrentPerUser: number;
   agentRateLimitPerMin: number;
+  /** G2-07: Context, Memory & Compaction ('off' = stateless single-turn rollback switch) */
+  contextMemory: boolean;
+  context: {
+    retentionDays: number;
+    summaryRetentionDays: number;
+    preferenceRetentionDays: number;
+    maxTokens: number;
+    compactAfterTurns: number;
+    recentTurns: number;
+  };
   corsAllowedOrigins: string[];
   /** G2-01: semantic layer drives gate and formulas; 'off' = legacy hard-coded catalog (rollback). */
   semanticLayer: boolean;
@@ -180,6 +198,15 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     agentInterruptedPolicy: e.AGENT_INTERRUPTED_POLICY,
     agentMaxConcurrentPerUser: e.AGENT_MAX_CONCURRENT_PER_USER,
     agentRateLimitPerMin: e.AGENT_RATE_LIMIT_PER_MIN,
+    contextMemory: e.CONTEXT_MEMORY === 'on',
+    context: {
+      retentionDays: e.CONTEXT_RETENTION_DAYS,
+      summaryRetentionDays: e.CONTEXT_SUMMARY_RETENTION_DAYS,
+      preferenceRetentionDays: e.PREFERENCE_RETENTION_DAYS,
+      maxTokens: e.CONTEXT_MAX_TOKENS,
+      compactAfterTurns: e.CONTEXT_COMPACT_AFTER_TURNS,
+      recentTurns: e.CONTEXT_RECENT_TURNS
+    },
     corsAllowedOrigins,
     semanticLayer: e.SEMANTIC_LAYER === 'on',
     dataProduct: e.DATA_PRODUCT === 'on',

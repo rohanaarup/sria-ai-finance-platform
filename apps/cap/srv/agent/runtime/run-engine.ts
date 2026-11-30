@@ -24,22 +24,26 @@ import type {
   AnalyzeTrendResult,
   ComparisonResult,
   CompletionQuality,
+  ContextUsedDisclosure,
   DashboardRequest,
   DashboardSpec,
   ExplainVarianceResult,
   ObservationOutcome,
   PlanRevisionView,
   PlanStep,
+  PreferenceKey,
   ProvenanceV2,
   ReportDocument,
   RunBudget,
   RunFailureCode,
   RunState,
-  StepStatus
+  StepStatus,
+  TaskState
 } from '@sria/contracts';
 import { AgentRunViewSchema, TERMINAL_RUN_STATES } from '@sria/contracts';
 import { loadConfig } from '../../lib/config/app-config.ts';
-import { ensureSemanticLoaded } from '../../semantic/runtime.ts';
+import { ensureSemanticLoaded, getSemanticCatalog } from '../../semantic/runtime.ts';
+import { ensureAccessLoaded, permittedEntities } from '../../dataproduct/access.ts';
 import { ToolRegistry, type ExecutionContext } from '../../ai/tool-registry.ts';
 import type { GetFinanceMetricsResult } from '../../ai/tools/get-finance-metrics.ts';
 import { createGovernedToolRegistry } from '../tools/index.ts';
@@ -51,6 +55,8 @@ import { redact } from '../../ai/gateway/redaction.ts';
 import { TemplatePlanner } from '../planner/template-planner.ts';
 import { LLMPlanner } from '../planner/llm-planner.ts';
 import { getRunEventBus, RunEventBus, redactUnknown } from '../events/event-bus.ts';
+import { ContextManager, type AssembledContextPack } from '../context/context-manager.ts';
+import { getConversationStore, ConversationStore } from '../context/conversation-store.ts';
 import {
   collectQualityWarnings,
   compileDashboardFromToolResults,
@@ -93,8 +99,9 @@ export interface RunEngineOptions {
 
 export interface StartRunInput {
   prompt?: string;
-  goal?: AgentGoal;
+  conversationId?: string;
   request?: DashboardRequest;
+  goal?: AgentGoal;
   prePlanned?: AgentPlan;
   currentSpec?: DashboardSpec;
   ctx: ExecutionContext;
@@ -149,6 +156,7 @@ interface StoredStepState {
 
 interface InternalRunRecord {
   runId: string;
+  conversationId: string | null;
   tenantId: string;
   userId: string;
   userRoles: string[];
@@ -166,6 +174,10 @@ interface InternalRunRecord {
   failureReason: string | null;
   finalAnswer: string | null;
   dashboardSpec: DashboardSpec | null;
+  contextUsed: ContextUsedDisclosure | null;
+  contextPack: AssembledContextPack | null;
+  activeTaskState: TaskState | null;
+  activePreferences: Partial<Record<PreferenceKey, string>>;
   traceId: string;
   startedAt: string;
   finishedAt: string | null;
@@ -223,6 +235,8 @@ export class RunEngine {
   private readonly _eventBus: RunEventBus;
   private readonly _tracer: AgentTracer;
   private readonly _idempotency: IdempotencyStore;
+  private readonly _contextManager: ContextManager;
+  private readonly _conversationStore: ConversationStore;
   private readonly _maxToolRetries: number;
   private readonly _retryBaseDelayMs: number;
   private readonly _retryJitterMs: number;
@@ -247,6 +261,8 @@ export class RunEngine {
     this._eventBus = opts.eventBus ?? getRunEventBus();
     this._tracer = opts.tracer ?? getAgentTracer();
     this._idempotency = opts.idempotencyStore ?? new IdempotencyStore();
+    this._contextManager = new ContextManager();
+    this._conversationStore = getConversationStore();
     this._goalService = opts.goalService ?? new GoalService();
     this._templatePlanner = opts.templatePlanner ?? new TemplatePlanner();
     this._llmPlanner =
@@ -271,6 +287,7 @@ export class RunEngine {
 
   async startRun(input: StartRunInput): Promise<AgentRunView> {
     await ensureSemanticLoaded();
+    await ensureAccessLoaded();
     const { ctx } = input;
     this._assertContext(ctx);
 
@@ -285,6 +302,128 @@ export class RunEngine {
     // 2. Per-user rate limit & concurrency guard (enforced strictly server-side)
     this._enforceRateLimit(ctx.organizationId, ctx.userId);
     this._enforceConcurrencyLimit(ctx.organizationId, ctx.userId);
+
+    // 2b. G2-07 Context, Memory & Compaction assembly (behind CONTEXT_MEMORY=on rollback flag)
+    const cfg = loadConfig();
+    const ownerScope = { tenantId: ctx.organizationId, userId: ctx.userId };
+    let conversationId: string | null = null;
+    let contextPack: AssembledContextPack | null = null;
+    let activeTaskState: TaskState | null = null;
+    let activePreferences: Partial<Record<PreferenceKey, string>> = {};
+
+    const allowedEntities = [
+      ...permittedEntities(
+        { tenant: ctx.organizationId, userId: ctx.userId, roles: ctx.userRoles },
+        cfg.tier
+      )
+    ];
+
+    if (cfg.contextMemory) {
+      // If caller passed a conversationId, verify ownership (never allow hijacking another tenant/user's thread)
+      if (input.conversationId) {
+        const anyOwner = await runDb(async (db) => {
+          const rows = await db.run(
+            SELECT.from('sria.finance.Conversations')
+              .columns('ID', 'tenantId', 'userId')
+              .where({ ID: input.conversationId })
+              .limit(1)
+          );
+          return rows?.[0] ?? null;
+        });
+        if (anyOwner && (anyOwner.tenantId !== ctx.organizationId || anyOwner.userId !== ctx.userId)) {
+          throw new Error(`Conversation '${input.conversationId}' not found.`);
+        }
+      }
+
+      const memoryEnabled = await this._conversationStore.isMemoryEnabled(ownerScope);
+      if (memoryEnabled && (input.prompt || input.conversationId)) {
+        const conv = await this._conversationStore.ensureConversation(
+          { ...ownerScope, allowedEntities },
+          input.conversationId,
+          input.prompt ?? input.request?.rawPrompt
+        );
+        conversationId = conv.conversationId;
+        const fullConv = await this._conversationStore.getConversation(ownerScope, conv.conversationId, true);
+        const latestSummaryRow = await this._conversationStore.getLatestSummaryRow(ownerScope, conv.conversationId);
+        activeTaskState = fullConv?.taskState ?? conv.taskState;
+        activePreferences = await this._conversationStore.getEnabledPreferencesMap(ownerScope);
+
+        const catalog = getSemanticCatalog();
+        const defs = catalog.listExecutable(cfg.tier, ctx.organizationId).map((id) => {
+          const d = catalog.definition(id, ctx.organizationId);
+          return {
+            metricId: id,
+            label: d?.label ?? id,
+            description: d?.description ?? ''
+          };
+        });
+
+        const recentTurns = (fullConv?.turns ?? [])
+          .filter((t) => !t.compacted)
+          .slice(-cfg.context.recentTurns)
+          .map((t) => ({
+            turnId: t.turnId,
+            turnNumber: t.turnNumber,
+            userText: t.userText,
+            assistantText: t.assistantText,
+            runId: t.runId
+          }));
+
+        const recentDigests = (fullConv?.turns ?? [])
+          .slice(-3)
+          .flatMap((t) =>
+            (t.toolDigests ?? []).map((dig, idx) => ({
+              refId: t.runId ? `${t.runId}:${idx}` : `${t.turnId}:${idx}`,
+              tool: String((dig as any).tool ?? 'tool'),
+              digest: dig
+            }))
+          );
+
+        contextPack = this._contextManager.assemble({
+          conversationId,
+          memoryEnabled: true,
+          systemPolicyText:
+            'Deterministic finance analytics assistant. Authorized entities only; no raw ledger storage.',
+          userId: ctx.userId,
+          userRoles: ctx.userRoles,
+          workspace: {
+            organizationId: ctx.organizationId,
+            tier: cfg.tier,
+            financeProvider: cfg.financeProvider,
+            permittedEntities: allowedEntities
+          },
+          taskState: activeTaskState,
+          pinnedFacts: fullConv?.pinnedFacts ?? [],
+          preferences: activePreferences,
+          compactedSummary: latestSummaryRow?.summary ?? null,
+          compactedSummaryId: latestSummaryRow?.id ?? null,
+          recentTurns,
+          definitions: defs,
+          toolDigests: recentDigests,
+          totalBudgetTokens: cfg.context.maxTokens,
+          filterOpts: { allowedIdentifiers: allowedEntities }
+        });
+      } else {
+        contextPack = this._contextManager.assemble({
+          conversationId: null,
+          memoryEnabled: false,
+          systemPolicyText:
+            'Deterministic finance analytics assistant. Authorized entities only; memory disabled by user or request.',
+          userId: ctx.userId,
+          userRoles: ctx.userRoles,
+          workspace: {
+            organizationId: ctx.organizationId,
+            tier: cfg.tier,
+            financeProvider: cfg.financeProvider,
+            permittedEntities: allowedEntities
+          },
+          taskState: null,
+          compactedSummary: null,
+          recentTurns: [],
+          totalBudgetTokens: cfg.context.maxTokens
+        });
+      }
+    }
 
     const runId = randomUUID();
     const startedAt = new Date().toISOString();
@@ -305,6 +444,7 @@ export class RunEngine {
 
     const record: InternalRunRecord = {
       runId,
+      conversationId,
       tenantId: ctx.organizationId,
       userId: ctx.userId,
       userRoles: [...ctx.userRoles],
@@ -322,6 +462,10 @@ export class RunEngine {
       failureReason: null,
       finalAnswer: null,
       dashboardSpec: null,
+      contextUsed: contextPack?.disclosure ?? null,
+      contextPack,
+      activeTaskState,
+      activePreferences,
       traceId: runSpan.traceId,
       startedAt,
       finishedAt: null,
@@ -685,13 +829,25 @@ export class RunEngine {
         });
         try {
           record.budgets.checkTokensBeforeModelCall(600);
+          const extraData: Array<{ label: string; text: string }> = [];
+          if (record.contextPack?.disclosure.memoryEnabled) {
+            const sec = record.contextPack.sections;
+            if (sec.active_task_state) extraData.push({ label: 'task_state', text: sec.active_task_state });
+            if (sec.compacted_summary) extraData.push({ label: 'compacted_summary', text: sec.compacted_summary });
+            if (sec.recent_turns) extraData.push({ label: 'recent_turns', text: sec.recent_turns });
+            if (sec.tool_result_digests) extraData.push({ label: 'tool_digests', text: sec.tool_result_digests });
+          }
+
           const outcome = await this._goalService.understand(
             record.rawPrompt ?? '',
             {
               tenant: record.tenantId,
               userId: record.userId,
               runId: record.runId,
-              hasDashboard: Boolean(record.currentSpec)
+              hasDashboard: Boolean(record.currentSpec || record.activeTaskState?.activeDashboardId),
+              taskState: record.activeTaskState,
+              preferences: record.activePreferences,
+              ...(extraData.length ? { extraData } : {})
             },
             { signal: abortCtl.signal }
           );
@@ -702,6 +858,14 @@ export class RunEngine {
             record.budgets.checkAndRecordModelCall(tok);
           }
           record.goal = outcome.goal;
+          if (record.contextUsed && outcome.appliedPreferenceKeys?.length) {
+            record.contextUsed = {
+              ...record.contextUsed,
+              preferenceKeysApplied: [
+                ...new Set([...record.contextUsed.preferenceKeysApplied, ...outcome.appliedPreferenceKeys])
+              ]
+            };
+          }
           this._tracer.endSpan(modelSpan, 'OK', undefined, {
             'goal.task_type': outcome.goal.taskType,
             'goal.source': outcome.source
@@ -1372,6 +1536,54 @@ export class RunEngine {
     runSpan: AgentSpan,
     reason: string
   ): Promise<void> {
+    // Honor saved preferredChartStyle preference when dashboard compiled cleanly
+    if (record.dashboardSpec && record.activePreferences?.preferredChartStyle) {
+      record.artifacts = {
+        ...record.artifacts,
+        preferredChartMode:
+          (record.artifacts?.preferredChartMode as string | undefined) ??
+          record.activePreferences.preferredChartStyle
+      };
+      if (record.contextUsed && !record.contextUsed.preferenceKeysApplied.includes('preferredChartStyle')) {
+        record.contextUsed = {
+          ...record.contextUsed,
+          preferenceKeysApplied: [...record.contextUsed.preferenceKeysApplied, 'preferredChartStyle']
+        };
+      }
+    }
+
+    // Persist filtered turn & run compaction when context memory is active
+    const cfg = loadConfig();
+    if (cfg.contextMemory && record.conversationId && record.rawPrompt) {
+      const memOn = await this._conversationStore.isMemoryEnabled({
+        tenantId: record.tenantId,
+        userId: record.userId
+      });
+      if (memOn) {
+        const toolDigests = record.steps
+          .filter((s) => s.status === 'COMPLETED' && s.outputDigest)
+          .map((s) => ({ tool: s.tool, stepId: s.stepId, ...(s.outputDigest ?? {}) }));
+        await this._conversationStore.recordTurnAndMaybeCompact({
+          scope: {
+            tenantId: record.tenantId,
+            userId: record.userId,
+            allowedEntities: record.goal?.entities ?? []
+          },
+          conversationId: record.conversationId,
+          runId: record.runId,
+          userPrompt: record.rawPrompt,
+          assistantSummary: record.finalAnswer ?? reason,
+          goal: record.goal,
+          toolDigests,
+          activeDashboardId: record.dashboardSpec?.dashboardId ?? null,
+          currency:
+            record.toolResults[0]?.dataQuality?.currency ??
+            record.toolResults[0]?.metrics?.[0]?.currency ??
+            null
+        });
+      }
+    }
+
     await this._transition(record, 'COMPLETED', reason);
     record.finishedAt = new Date().toISOString();
     await this._persistRun(record);
@@ -1613,6 +1825,7 @@ export class RunEngine {
       const payload = {
         tenantId: record.tenantId,
         userId: record.userId,
+        conversationId: record.conversationId,
         state: record.fsm.state,
         idempotencyKey: record.idempotencyKey,
         promptDigest: record.promptDigest,
@@ -1625,6 +1838,7 @@ export class RunEngine {
         failureReason: record.failureReason,
         finalAnswer: record.finalAnswer,
         dashboardSpecJson: record.dashboardSpec ? JSON.stringify(record.dashboardSpec) : null,
+        contextUsedJson: record.contextUsed ? JSON.stringify(record.contextUsed) : null,
         traceId: record.traceId,
         startedAt: record.startedAt,
         finishedAt: record.finishedAt
@@ -1822,6 +2036,7 @@ export class RunEngine {
 
     return {
       runId: row.ID,
+      conversationId: row.conversationId ?? null,
       tenantId: row.tenantId,
       userId: row.userId,
       userRoles: ['FinanceAnalyst'],
@@ -1837,6 +2052,10 @@ export class RunEngine {
       failureReason: row.failureReason ?? null,
       finalAnswer: row.finalAnswer ?? null,
       dashboardSpec: row.dashboardSpecJson ? JSON.parse(row.dashboardSpecJson) : null,
+      contextUsed: row.contextUsedJson ? JSON.parse(row.contextUsedJson) : null,
+      contextPack: null,
+      activeTaskState: null,
+      activePreferences: {},
       traceId: row.traceId ?? randomUUID(),
       startedAt: row.startedAt ? new Date(row.startedAt).toISOString() : new Date().toISOString(),
       finishedAt: row.finishedAt ? new Date(row.finishedAt).toISOString() : null,
@@ -1975,6 +2194,7 @@ export class RunEngine {
 
     return AgentRunViewSchema.parse({
       runId: record.runId,
+      conversationId: record.conversationId,
       state: record.fsm.state,
       promptDigest: record.promptDigest,
       goal: record.goal as unknown as Record<string, unknown> | null,
@@ -1987,6 +2207,7 @@ export class RunEngine {
       finalAnswer: record.finalAnswer,
       dashboardSpec: record.dashboardSpec as unknown as Record<string, unknown> | null,
       ...(Object.keys(record.artifacts).length > 0 ? { artifacts: record.artifacts } : {}),
+      ...(record.contextUsed ? { contextUsed: record.contextUsed } : {}),
       steps: stepsView,
       revisions: record.revisions,
       traceId: record.traceId,

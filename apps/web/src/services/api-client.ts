@@ -14,15 +14,24 @@ import {
   AgentGoalSchema,
   AgentRunViewSchema,
   BASELINE_METRIC_CATALOG,
+  ConversationViewSchema,
+  MemorySnapshotSchema,
   MetricCatalogEntrySchema,
+  PREFERENCE_KEYS,
+  PREFERENCE_WHITELIST_META,
   ProvenanceV2Schema,
   SYNTHETIC_FINANCE_RECORDS,
+  UserPreferenceViewSchema,
 } from '@sria/contracts';
 import type {
   AgentEvent,
   AgentGoal,
   AgentRunView,
+  ConversationView,
+  MemorySnapshot,
+  PreferenceKey,
   RunBudget,
+  UserPreferenceView,
   MetricCatalogEntry,
   MetricVersion,
   DashboardRequest,
@@ -1373,6 +1382,7 @@ export class ApiClient {
 
   static async startAgentRun(input: {
     prompt?: string;
+    conversationId?: string;
     request?: DashboardRequest;
     currentSpec?: DashboardSpec;
     idempotencyKey?: string;
@@ -1445,6 +1455,7 @@ export class ApiClient {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         ...(input.prompt ? { prompt: input.prompt } : {}),
+        ...(input.conversationId ? { conversationId: input.conversationId } : {}),
         ...(input.request ? { requestJson: JSON.stringify(input.request) } : {}),
         ...(input.currentSpec ? { currentSpecJson: JSON.stringify(input.currentSpec) } : {}),
         ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
@@ -1518,5 +1529,118 @@ export class ApiClient {
 
   static parseAgentEvent(jsonText: string): AgentEvent {
     return AgentEventSchema.parse(JSON.parse(jsonText));
+  }
+
+  // ─── G2-07: Memory, Conversations & Preferences APIs ───────────────────────
+
+  static async getMemory(): Promise<MemorySnapshot> {
+    if (localOnly()) {
+      return MemorySnapshotSchema.parse({
+        memoryEnabled: true,
+        retentionPolicy: {
+          conversationRetentionDays: 30,
+          summaryRetentionDays: 30,
+          preferenceRetentionDays: 0,
+          provisionalAwaitingD13: true,
+          provisionalAwaitingD18: true,
+        },
+        preferences: [],
+        whitelist: PREFERENCE_KEYS.map((k) => ({
+          key: PREFERENCE_WHITELIST_META[k].key,
+          label: PREFERENCE_WHITELIST_META[k].label,
+          description: PREFERENCE_WHITELIST_META[k].description,
+          ...(PREFERENCE_WHITELIST_META[k].allowedValues
+            ? { allowedValues: [...PREFERENCE_WHITELIST_META[k].allowedValues!] }
+            : {}),
+          patternDescription: PREFERENCE_WHITELIST_META[k].patternDescription,
+          provisionalAwaitingD18: PREFERENCE_WHITELIST_META[k].provisionalAwaitingD18,
+        })),
+        conversations: [],
+      });
+    }
+    const res = await fetch(`${getBaseUrl()}/api/memory/GetMemory()`, { method: 'GET' });
+    assertOk(res, 'GetMemory');
+    const data = await res.json();
+    return MemorySnapshotSchema.parse(JSON.parse(data.memoryJson));
+  }
+
+  static async listConversations(limit = 25): Promise<ConversationView[]> {
+    const res = await fetch(`${getBaseUrl()}/api/memory/ListConversations(limit=${limit})`, {
+      method: 'GET',
+    });
+    assertOk(res, 'ListConversations');
+    const data = await res.json();
+    const arr = JSON.parse(data.conversationsJson) as unknown[];
+    return arr.map((c) => ConversationViewSchema.parse(c));
+  }
+
+  static async getConversation(conversationId: string): Promise<ConversationView> {
+    const encoded = encodeURIComponent(conversationId.replace(/'/g, "''"));
+    const res = await fetch(`${getBaseUrl()}/api/memory/GetConversation(conversationId='${encoded}')`, {
+      method: 'GET',
+    });
+    assertOk(res, 'GetConversation');
+    const data = await res.json();
+    return ConversationViewSchema.parse(JSON.parse(data.conversationJson));
+  }
+
+  static async setPreference(input: {
+    key: PreferenceKey;
+    value: string;
+    confirmed: boolean;
+    enabled?: boolean;
+  }): Promise<UserPreferenceView> {
+    const res = await fetch(`${getBaseUrl()}/api/memory/SetPreference`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+    assertOk(res, 'SetPreference');
+    const data = await res.json();
+    return UserPreferenceViewSchema.parse(JSON.parse(data.preferenceJson));
+  }
+
+  static async deletePreference(key: PreferenceKey): Promise<{ deleted: boolean; verifiedAbsent: boolean }> {
+    const res = await fetch(`${getBaseUrl()}/api/memory/DeletePreference`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key }),
+    });
+    assertOk(res, 'DeletePreference');
+    const data = await res.json();
+    return JSON.parse(data.resultJson);
+  }
+
+  static async toggleMemory(enabled: boolean): Promise<boolean> {
+    const res = await fetch(`${getBaseUrl()}/api/memory/ToggleMemory`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled }),
+    });
+    assertOk(res, 'ToggleMemory');
+    const data = await res.json();
+    return Boolean(data.memoryEnabled);
+  }
+
+  static async deleteConversation(conversationId: string): Promise<{ deleted: boolean; verifiedAbsent: boolean }> {
+    const res = await fetch(`${getBaseUrl()}/api/memory/DeleteConversation`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ conversationId }),
+    });
+    assertOk(res, 'DeleteConversation');
+    const data = await res.json();
+    return JSON.parse(data.resultJson);
+  }
+
+  static async forgetMemory(scope: 'preference' | 'conversation' | 'all', targetId?: string): Promise<Record<string, unknown>> {
+    const res = await fetch(`${getBaseUrl()}/api/memory/ForgetMemory`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ scope, ...(targetId ? { targetId } : {}) }),
+    });
+    assertOk(res, 'ForgetMemory');
+    const data = await res.json();
+    return JSON.parse(data.resultJson);
   }
 }

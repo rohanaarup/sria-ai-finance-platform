@@ -42,3 +42,6 @@ export * from './agent-event.js';
 
 // G2-06: Governed tool manifests, analytical results, and skills
 export * from './tool-manifest.js';
+
+// G2-07: Context, Memory & Compaction
+export * from './context-memory.js';

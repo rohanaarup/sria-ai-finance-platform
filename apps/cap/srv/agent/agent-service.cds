@@ -10,6 +10,7 @@ using { sria.finance as my } from '../../db/schema';
 service AgentService @(path: '/api/agent', requires: ['FinanceAnalyst','FinanceManager','TenantAdmin']) {
   action StartRun(
     prompt          : String,
+    conversationId  : String,
     requestJson     : LargeString,
     currentSpecJson : LargeString,
     idempotencyKey  : String,

@@ -5,6 +5,7 @@
  * persisted or serialized into run records.
  */
 import { z } from 'zod';
+import { ContextUsedDisclosureSchema } from './context-memory.js';
 
 export const RunStateEnum = z.enum([
   'CREATED',
@@ -116,6 +117,7 @@ export type PlanRevisionView = z.infer<typeof PlanRevisionViewSchema>;
 
 export const AgentRunViewSchema = z.object({
   runId: z.string(),
+  conversationId: z.string().nullable().optional(),
   state: RunStateEnum,
   promptDigest: z.string().nullable(),
   goal: z.record(z.string(), z.unknown()).nullable(),
@@ -128,6 +130,7 @@ export const AgentRunViewSchema = z.object({
   finalAnswer: z.string().nullable(),
   dashboardSpec: z.record(z.string(), z.unknown()).nullable(),
   artifacts: z.record(z.string(), z.unknown()).optional(),
+  contextUsed: ContextUsedDisclosureSchema.nullable().optional(),
   steps: z.array(AgentStepViewSchema),
   revisions: z.array(PlanRevisionViewSchema),
   traceId: z.string().nullable(),

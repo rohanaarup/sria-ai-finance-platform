@@ -25,6 +25,7 @@ export default class AgentServiceHandler extends cds.ApplicationService {
       const verified = AuthGuard.tenantContext(req, 'FinanceAnalyst');
       const data = req.data as {
         prompt?: string;
+        conversationId?: string;
         requestJson?: string;
         currentSpecJson?: string;
         idempotencyKey?: string;
@@ -70,6 +71,7 @@ export default class AgentServiceHandler extends cds.ApplicationService {
       try {
         const view = await engine.startRun({
           prompt: data.prompt,
+          conversationId: data.conversationId,
           request: requestObj,
           currentSpec: currentSpecObj,
           idempotencyKey: data.idempotencyKey,

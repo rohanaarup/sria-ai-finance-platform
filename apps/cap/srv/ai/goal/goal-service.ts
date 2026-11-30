@@ -15,7 +15,7 @@
  * handed to the next stage (plan validation) which re-checks permissions and bounds again.
  */
 import { AgentGoalSchema, agentGoalJsonSchema, checkGoalConsistency } from '@sria/contracts';
-import type { AgentGoal, MissingParameter } from '@sria/contracts';
+import type { AgentGoal, MissingParameter, PreferenceKey, TaskState } from '@sria/contracts';
 import { loadConfig } from '../../lib/config/app-config.ts';
 import type { EnvironmentTier } from '../../lib/config/app-config.ts';
 import { getSemanticCatalog, ensureSemanticLoaded } from '../../semantic/runtime.ts';
@@ -27,9 +27,13 @@ import { getGateway } from '../gateway/index.ts';
 import { loadPrompt, renderPrompt, asData } from '../prompts/registry.ts';
 import { checkInjection, neutralizeUserText, leaksSecretsOrPrompt } from './injection-guard.ts';
 import { TASK_DESCRIPTIONS } from './task-taxonomy.ts';
+import { ReferenceResolver } from '../../agent/context/reference-resolver.ts';
 
 export interface GoalContext {
   tenant: string; userId: string; runId?: string; hasDashboard?: boolean;
+  /** G2-07: Active task state and confirmed preferences for elliptical reference resolution. */
+  taskState?: TaskState | null;
+  preferences?: Partial<Record<PreferenceKey, string>>;
   /**
    * Retrieved text the model may read as DATA (tool output, glossary snippets, document excerpts).
    * Each item is shown inside its own <data> block, neutralised so it cannot close the block, and the
@@ -49,6 +53,7 @@ export interface GoalOutcome {
   error?: LLMErrorCode;
   usage?: UsageRecord;
   promptVersion?: string;
+  appliedPreferenceKeys?: PreferenceKey[];
 }
 
 export interface GoalServiceOptions { gateway?: LLMGateway; catalog?: SemanticCatalog; tier?: EnvironmentTier; maxPromptLength?: number }
@@ -117,8 +122,24 @@ export class GoalService {
       dimensions_json: asData(dimensionIds),
       context_json: asData({ hasDashboard: !!ctx.hasDashboard })
     });
-    const dataBlocks = (ctx.extraData ?? []).slice(0, 5).map((d) => `\n<data label="${d.label.replace(/[^a-z0-9_]/gi, '_').slice(0, 24)}">${neutralizeUserText(d.text).slice(0, 1000)}</data>`).join('');
+    const dataBlocks = (ctx.extraData ?? []).slice(0, 6).map((d) => `\n<data label="${d.label.replace(/[^a-z0-9_]/gi, '_').slice(0, 24)}">${neutralizeUserText(d.text).slice(0, 2000)}</data>`).join('');
     const userMessage = `<user_request>\n${neutralizeUserText(text)}\n</user_request>${dataBlocks}`;
+
+    // 4b. G2-07: Check elliptical / anaphoric follow-up resolution against active TaskState (when provided)
+    const resolver = new ReferenceResolver();
+    const refRes = ctx.taskState
+      ? resolver.resolve({
+          prompt: text,
+          taskState: ctx.taskState,
+          preferences: ctx.preferences,
+          catalog,
+          tenant: ctx.tenant,
+          executableMetrics: executable,
+          knownEntities,
+          dimensionIds,
+          hasDashboard: Boolean(ctx.hasDashboard || ctx.taskState.activeDashboardId)
+        })
+      : { isFollowUp: false, topicSwitched: false, resolvedGoal: null, appliedPreferenceKeys: [] as PreferenceKey[] };
 
     // 5. the one model step
     let outcome;
@@ -140,13 +161,72 @@ export class GoalService {
     }
 
     // 6. HARDEN: the answer is a proposal; code decides
-    const goal = harden(outcome.data!, { catalog, tenant: ctx.tenant, executable, knownEntities, dimensionIds, scanMetrics: scan.metricIds, hasDashboard: !!ctx.hasDashboard, system });
-    return done(goal, 'model', { usage: outcome.usage, promptVersion: prompt0.version });
+    let candidate = outcome.data!;
+    let carriedMetrics: string[] | undefined;
+    if (refRes.isFollowUp && refRes.resolvedGoal) {
+      const rg = refRes.resolvedGoal;
+      const isPartialOrStateless =
+        candidate.taskType === 'unsupported' ||
+        (rg.taskType === 'explain_metric' && candidate.taskType !== 'explain_metric') ||
+        (rg.taskType !== 'explain_metric' &&
+          (candidate.entities.length === 0 ||
+            candidate.period.fiscalYear === null ||
+            candidate.metrics.length === 0 ||
+            candidate.taskType !== rg.taskType ||
+            rg.metrics.length > candidate.metrics.length ||
+            ((rg.taskType === 'compare' || rg.taskType === 'analyze_variance') &&
+              candidate.entities.length < 2 &&
+              !candidate.comparisonPeriod)));
+
+      if (isPartialOrStateless) {
+        candidate = rg;
+      }
+      carriedMetrics = rg.metrics;
+    }
+
+    const appliedPreferenceKeys: PreferenceKey[] = [...refRes.appliedPreferenceKeys];
+    if (ctx.preferences && candidate.taskType !== 'unsupported' && candidate.taskType !== 'explain_metric' && candidate.taskType !== 'modify_dashboard') {
+      if (!candidate.entities.length && ctx.preferences.defaultCompanyCode && knownEntities.includes(ctx.preferences.defaultCompanyCode)) {
+        candidate.entities = [ctx.preferences.defaultCompanyCode];
+        candidate.missingInformation = candidate.missingInformation.filter((m) => m.parameter !== 'companyCode');
+        candidate.assumptions = [...candidate.assumptions, `Used saved default company code ${ctx.preferences.defaultCompanyCode} (preference).`].slice(0, 10);
+        if (!appliedPreferenceKeys.includes('defaultCompanyCode')) appliedPreferenceKeys.push('defaultCompanyCode');
+      }
+      if (candidate.period.fiscalYear === null && ctx.preferences.defaultFiscalYear) {
+        const fy = Number(ctx.preferences.defaultFiscalYear);
+        if (fy >= 2000 && fy <= 2100) {
+          candidate.period = { ...candidate.period, fiscalYear: fy };
+          candidate.missingInformation = candidate.missingInformation.filter((m) => m.parameter !== 'fiscalYear');
+          candidate.assumptions = [...candidate.assumptions, `Used saved default fiscal year ${fy} (preference).`].slice(0, 10);
+          if (!appliedPreferenceKeys.includes('defaultFiscalYear')) appliedPreferenceKeys.push('defaultFiscalYear');
+        }
+      }
+    }
+
+    const goal = harden(candidate, {
+      catalog,
+      tenant: ctx.tenant,
+      executable,
+      knownEntities,
+      dimensionIds,
+      scanMetrics:
+        refRes.isFollowUp && refRes.resolvedGoal && refRes.resolvedGoal.metrics.length > scan.metricIds.length
+          ? refRes.resolvedGoal.metrics
+          : scan.metricIds,
+      carriedMetrics,
+      hasDashboard: Boolean(ctx.hasDashboard || (refRes.isFollowUp && ctx.taskState?.activeDashboardId)),
+      system
+    });
+    return done(goal, 'model', {
+      usage: outcome.usage,
+      promptVersion: prompt0.version,
+      ...(appliedPreferenceKeys.length ? { appliedPreferenceKeys } : {})
+    });
   }
 }
 
 interface HardenInput {
-  catalog: SemanticCatalog; tenant: string; executable: string[]; knownEntities: string[]; dimensionIds: string[]; scanMetrics: string[]; hasDashboard: boolean; system: string;
+  catalog: SemanticCatalog; tenant: string; executable: string[]; knownEntities: string[]; dimensionIds: string[]; scanMetrics: string[]; carriedMetrics?: string[]; hasDashboard: boolean; system: string;
 }
 
 /** Exported for the injection suite: apply the deterministic rules to any (even hostile) goal. */
@@ -170,6 +250,7 @@ export function harden(g0: AgentGoal, h: HardenInput): AgentGoal {
   // metrics: the governed glossary decides; a model-chosen metric without a recognised term is a guess
   if (g.taskType !== 'modify_dashboard') {
     if (h.scanMetrics.length) g.metrics = h.scanMetrics.filter((m) => h.executable.includes(m));
+    else if (h.carriedMetrics?.length) g.metrics = h.carriedMetrics.filter((m) => h.executable.includes(m));
     else g.metrics = [];
     if (!g.metrics.length) ask('metric', h.executable.map((id) => h.catalog.definition(id, h.tenant)?.label ?? id));
   } else {

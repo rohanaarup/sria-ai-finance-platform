@@ -26,6 +26,7 @@ import { ComparisonView } from './ComparisonView';
 import { VarianceView } from './VarianceView';
 import { ReportPreview } from './ReportPreview';
 import { ExplainDrawer } from './ExplainDrawer';
+import { ContextUsed } from '../memory/ContextUsed';
 
 export interface RunTimelineProps {
   run: AgentRunView | null;
@@ -266,6 +267,9 @@ export const RunTimeline: React.FC<RunTimelineProps> = ({
           }
         />
       )}
+
+      {/* G2-07 Context Used disclosure (sections & IDs only, never raw content) */}
+      {run?.contextUsed && <ContextUsed contextUsed={run.contextUsed} />}
 
       {/* Failure banner with code & retry */}
       {run && (run.state === 'FAILED' || run.state === 'CANCELLED') && run.failureReason && (

@@ -3,6 +3,7 @@ import { AppShell } from './components/layout/AppShell';
 import { SystemSettingsDialog } from './components/layout/SystemSettingsDialog';
 import { CommandPalette } from './components/ui/CommandPalette';
 import { MetricCatalog } from './components/semantic/MetricCatalog';
+import { MemoryPanel } from './components/memory/MemoryPanel';
 import { WorkspacePage } from './pages/WorkspacePage';
 import { MyDashboardsPage } from './pages/MyDashboardsPage';
 import { useFinanceWorkspace } from './hooks/useFinanceWorkspace';
@@ -14,6 +15,7 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);
+  const [memoryOpen, setMemoryOpen] = useState(false);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -39,6 +41,10 @@ export default function App() {
       onOpenSystemSettings={() => setSettingsOpen(true)}
       onOpenCommandPalette={() => setCommandOpen(true)}
       onOpenMetricCatalog={() => setCatalogOpen(true)}
+      onOpenMemoryPanel={() => {
+        void ws.refreshMemorySnapshot();
+        setMemoryOpen(true);
+      }}
       theme={theme}
       onToggleTheme={toggleTheme}
       systemStatus={ws.systemStatus}
@@ -130,6 +136,21 @@ export default function App() {
       />
 
       <MetricCatalog open={catalogOpen} onClose={() => setCatalogOpen(false)} />
+
+      <MemoryPanel
+        open={memoryOpen}
+        onClose={() => setMemoryOpen(false)}
+        snapshot={ws.memorySnapshot}
+        activeConversationId={ws.activeConversationId}
+        onRefresh={() => void ws.refreshMemorySnapshot()}
+        onToggleMemory={ws.handleToggleMemory}
+        onSavePreference={ws.handleSavePreference}
+        onDeletePreference={ws.handleDeletePreference}
+        onSelectConversation={ws.handleSelectConversation}
+        onStartNewConversation={ws.handleNewConversation}
+        onDeleteConversation={ws.handleDeleteConversation}
+        onForgetAll={ws.handleForgetAllMemory}
+      />
     </AppShell>
   );
 }

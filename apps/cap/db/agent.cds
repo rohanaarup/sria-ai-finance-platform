@@ -10,6 +10,7 @@ using { cuid, managed } from '@sap/cds/common';
 entity AgentRuns : cuid, managed {
   tenantId          : String(100) not null;
   userId            : String(100) not null;
+  conversationId    : String(64);
   state             : String(30) not null;
   idempotencyKey    : String(64);
   promptDigest      : String(300);
@@ -22,6 +23,7 @@ entity AgentRuns : cuid, managed {
   failureReason     : String(500);
   finalAnswer       : LargeString;
   dashboardSpecJson : LargeString;
+  contextUsedJson   : LargeString;
   traceId           : String(64);
   startedAt         : Timestamp;
   finishedAt        : Timestamp;
