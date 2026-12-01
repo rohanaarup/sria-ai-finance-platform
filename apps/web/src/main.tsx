@@ -4,6 +4,7 @@ import { Toaster } from 'sonner';
 import App from './App';
 import './index.css';
 import './styles/components.css';
+import './styles/agent-workspace.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

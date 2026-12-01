@@ -32,7 +32,7 @@ import type { SystemHealthStatus } from '../../services/api-client';
 import { DemoModeBanner } from './DemoModeBanner';
 import type { ThemeMode } from '../../hooks/useTheme';
 
-export type AppNavView = 'studio' | 'canvas' | 'dashboards';
+export type AppNavView = 'agent' | 'studio' | 'canvas' | 'dashboards';
 
 export interface NavDashboardItem {
   id: string;
@@ -56,6 +56,8 @@ interface AppShellProps {
   onOpenMemoryPanel?: () => void;
   onOpenApprovals?: () => void;
   pendingApprovalCount?: number;
+  viewerUserId?: string;
+  viewerOrg?: string;
   theme: ThemeMode;
   onToggleTheme: () => void;
   systemStatus?: SystemHealthStatus | null;
@@ -82,6 +84,8 @@ export const AppShell: React.FC<AppShellProps> = ({
   onOpenMemoryPanel,
   onOpenApprovals,
   pendingApprovalCount = 0,
+  viewerUserId = 'finance_analyst',
+  viewerOrg = 'ORG_ACME_PILOT',
   theme,
   onToggleTheme,
   systemStatus,
@@ -168,15 +172,28 @@ export const AppShell: React.FC<AppShellProps> = ({
             {!collapsed && <div className="sidebar__section-label">Workspace</div>}
             <button
               type="button"
+              data-testid="nav-agent-workspace"
+              onClick={() => handleNav('agent')}
+              className={clsx(
+                'sidebar__item',
+                currentView === 'agent' && 'sidebar__item--active'
+              )}
+              title="AGENT SRIA Workspace"
+            >
+              <Sparkles size={16} className="sidebar__item-icon" />
+              {!collapsed && <span className="sidebar__item-label">AGENT SRIA</span>}
+            </button>
+            <button
+              type="button"
               onClick={() => handleNav('studio')}
               className={clsx(
                 'sidebar__item',
                 currentView === 'studio' && 'sidebar__item--active'
               )}
-              title="Create Dashboard"
+              title="Quick Studio"
             >
-              <Sparkles size={16} className="sidebar__item-icon" />
-              {!collapsed && <span className="sidebar__item-label">Create Dashboard</span>}
+              <Search size={16} className="sidebar__item-icon" />
+              {!collapsed && <span className="sidebar__item-label">Quick Studio</span>}
             </button>
             <button
               type="button"
@@ -361,8 +378,8 @@ export const AppShell: React.FC<AppShellProps> = ({
 
         <div className="sidebar__footer">
           <div className="sidebar__profile">
-            <div className="sidebar__avatar" title="finance_analyst">
-              FA
+            <div className="sidebar__avatar" title={viewerUserId}>
+              {viewerUserId.slice(0, 2).toUpperCase()}
             </div>
             {!collapsed && (
               <div style={{ minWidth: 0, flex: 1 }}>
@@ -376,7 +393,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                     textOverflow: 'ellipsis',
                   }}
                 >
-                  finance_analyst
+                  {viewerUserId}
                 </div>
                 <div
                   style={{
@@ -387,7 +404,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                     textOverflow: 'ellipsis',
                   }}
                 >
-                  ORG_ACME_PILOT
+                  {viewerOrg}
                 </div>
               </div>
             )}
@@ -425,8 +442,10 @@ export const AppShell: React.FC<AppShellProps> = ({
               </span>
               <ChevronRight size={13} />
               <span className="topbar__crumb-current">
-                {currentView === 'studio'
-                  ? 'Create Dashboard Studio'
+                {currentView === 'agent'
+                  ? 'AGENT SRIA Workspace'
+                  : currentView === 'studio'
+                  ? 'Quick Dashboard Studio'
                   : currentView === 'dashboards'
                   ? 'My Dashboards'
                   : activeTitle || 'Active Dashboard'}
@@ -478,7 +497,7 @@ export const AppShell: React.FC<AppShellProps> = ({
               className="btn btn--secondary btn--xs"
               style={{ height: 30, padding: '0 10px' }}
               title={theme === 'light' ? 'Switch to Dark Espresso & Sunflower' : 'Switch to Warm Cream & Sunflower'}
-              aria-label="Toggle color theme"
+              aria-label={theme === 'light' ? 'Dark — Switch to Dark Espresso theme' : 'Cream — Switch to Warm Cream theme'}
             >
               {theme === 'light' ? (
                 <>

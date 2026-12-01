@@ -22,7 +22,8 @@ service AgentService @(path: '/api/agent', requires: ['FinanceAnalyst','FinanceM
   };
 
   function GetRun(
-    runId : String not null
+    runId      : String not null,
+    visibility : String
   ) returns {
     runJson : LargeString;
   };
@@ -107,6 +108,49 @@ service AgentService @(path: '/api/agent', requires: ['FinanceAnalyst','FinanceM
     sync      : Boolean
   ) returns {
     runJson : LargeString;
+  };
+
+  // G2-09: AGENT SRIA Workspace, Search, Visibility & Non-Sensitive Feedback
+  function GetViewerContext() returns {
+    viewerJson : LargeString;
+  };
+
+  function SearchRuns(
+    query : String,
+    state : String,
+    limit : Integer
+  ) returns {
+    runsJson : LargeString;
+  };
+
+  function GetRunEvents(
+    runId      : String not null,
+    afterSeq   : Integer,
+    visibility : String
+  ) returns {
+    eventsJson : LargeString;
+  };
+
+  action RenameTask(
+    runId : String not null,
+    title : String not null
+  ) returns {
+    runJson : LargeString;
+  };
+
+  action SubmitFeedback(
+    runId    : String not null,
+    rating   : String not null,
+    category : String not null,
+    comment  : String
+  ) returns {
+    feedbackJson : LargeString;
+  };
+
+  function ListFeedback(
+    runId : String not null
+  ) returns {
+    feedbacksJson : LargeString;
   };
 }
 

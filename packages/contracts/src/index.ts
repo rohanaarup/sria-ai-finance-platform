@@ -48,3 +48,6 @@ export * from './context-memory.js';
 
 // G2-08: Policy Engine & Human-in-the-Loop Approvals
 export * from './policy-approval.js';
+
+// G2-09: AGENT SRIA Workspace, Visibility & Feedback
+export * from './workspace-feedback.js';

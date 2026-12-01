@@ -46,3 +46,8 @@ _out/
 default-env.json
 vcap-local.json
 
+# Playwright reports & traces
+playwright-report/
+test-results/
+blob-report/
+

@@ -13,6 +13,7 @@ entity AgentRuns : cuid, managed {
   conversationId    : String(64);
   state             : String(30) not null;
   idempotencyKey    : String(64);
+  taskTitle         : String(160);
   promptDigest      : String(300);
   goalJson          : LargeString;
   activePlanJson    : LargeString;
@@ -86,5 +87,18 @@ entity PlanRevisions : cuid {
   reason   : String(400) not null;
   diffJson : LargeString not null;
   planJson : LargeString not null;
+}
+
+/**
+ * G2-09 Feedback Events: Rating + reason attached to a run.
+ * Never persists monetary amounts, ledger rows, or private credentials.
+ */
+entity FeedbackEvents : cuid, managed {
+  run      : Association to AgentRuns not null;
+  tenantId : String(100) not null;
+  userId   : String(100) not null;
+  rating   : String(10) not null;
+  category : String(32) not null;
+  comment  : String(400);
 }
 

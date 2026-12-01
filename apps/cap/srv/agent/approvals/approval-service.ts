@@ -548,6 +548,10 @@ export class ApprovalService {
     };
   }
 
+  toView(r: StoredApprovalRecord): ApprovalRequestView {
+    return this._toView(r);
+  }
+
   private _toView(r: StoredApprovalRecord): ApprovalRequestView {
     return ApprovalRequestViewSchema.parse({
       approvalId: r.approvalId,

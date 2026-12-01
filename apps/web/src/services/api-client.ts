@@ -16,6 +16,7 @@ import {
   ApprovalRequestViewSchema,
   BASELINE_METRIC_CATALOG,
   ConversationViewSchema,
+  FeedbackEventViewSchema,
   MemorySnapshotSchema,
   MetricCatalogEntrySchema,
   PREFERENCE_KEYS,
@@ -23,6 +24,7 @@ import {
   ProvenanceV2Schema,
   SYNTHETIC_FINANCE_RECORDS,
   UserPreferenceViewSchema,
+  ViewerContextSchema,
 } from '@sria/contracts';
 import type {
   AgentEvent,
@@ -30,12 +32,17 @@ import type {
   AgentRunView,
   ApprovalRequestView,
   ConversationView,
+  FeedbackEventView,
   MemorySnapshot,
   PlanEditPatch,
   PreferenceKey,
   RunApprovalStatus,
   RunBudget,
+  RunState,
+  SubmitFeedbackInput,
   UserPreferenceView,
+  ViewerContext,
+  VisibilityLevel,
   MetricCatalogEntry,
   MetricVersion,
   DashboardRequest,
@@ -1473,9 +1480,10 @@ export class ApiClient {
     return AgentRunViewSchema.parse(JSON.parse(data.runJson));
   }
 
-  static async getAgentRun(runId: string): Promise<AgentRunView> {
+  static async getAgentRun(runId: string, visibility?: VisibilityLevel): Promise<AgentRunView> {
     const encoded = encodeURIComponent(runId.replace(/'/g, "''"));
-    const res = await fetch(`${getBaseUrl()}/api/agent/GetRun(runId='${encoded}')`, {
+    const visPart = visibility ? `,visibility='${encodeURIComponent(visibility)}'` : '';
+    const res = await fetch(`${getBaseUrl()}/api/agent/GetRun(runId='${encoded}'${visPart})`, {
       method: 'GET',
     });
     assertOk(res, 'GetRun');
@@ -1484,6 +1492,9 @@ export class ApiClient {
   }
 
   static async listAgentRuns(limit = 20): Promise<AgentRunView[]> {
+    if (localOnly()) {
+      return [];
+    }
     const res = await fetch(`${getBaseUrl()}/api/agent/ListRuns(limit=${limit})`, {
       method: 'GET',
     });
@@ -1491,6 +1502,98 @@ export class ApiClient {
     const data = await res.json();
     const arr = JSON.parse(data.runsJson) as unknown[];
     return arr.map((item) => AgentRunViewSchema.parse(item));
+  }
+
+  static async getViewerContext(): Promise<ViewerContext> {
+    if (localOnly()) {
+      return ViewerContextSchema.parse({
+        userId: 'demo-analyst',
+        organizationId: 'TENANT_DEMO',
+        roles: ['FinanceAnalyst'],
+        maxVisibility: 'user',
+      });
+    }
+    const res = await fetch(`${getBaseUrl()}/api/agent/GetViewerContext()`, { method: 'GET' });
+    assertOk(res, 'GetViewerContext');
+    const data = await res.json();
+    return ViewerContextSchema.parse(JSON.parse(data.viewerJson));
+  }
+
+  static async searchAgentRuns(filter: {
+    query?: string;
+    state?: RunState;
+    limit?: number;
+  } = {}): Promise<AgentRunView[]> {
+    if (localOnly()) {
+      return [];
+    }
+    const params: string[] = [];
+    if (filter.query) params.push(`query='${encodeURIComponent(filter.query.replace(/'/g, "''"))}'`);
+    if (filter.state) params.push(`state='${encodeURIComponent(filter.state)}'`);
+    if (filter.limit !== undefined) params.push(`limit=${filter.limit}`);
+    const res = await fetch(`${getBaseUrl()}/api/agent/SearchRuns(${params.join(',')})`, {
+      method: 'GET',
+    });
+    assertOk(res, 'SearchRuns');
+    const data = await res.json();
+    const arr = JSON.parse(data.runsJson) as unknown[];
+    return arr.map((item) => AgentRunViewSchema.parse(item));
+  }
+
+  static async getAgentRunEvents(
+    runId: string,
+    afterSeq = 0,
+    visibility?: VisibilityLevel
+  ): Promise<AgentEvent[]> {
+    if (localOnly()) {
+      return [];
+    }
+    const encoded = encodeURIComponent(runId.replace(/'/g, "''"));
+    const visPart = visibility ? `,visibility='${encodeURIComponent(visibility)}'` : '';
+    const res = await fetch(
+      `${getBaseUrl()}/api/agent/GetRunEvents(runId='${encoded}',afterSeq=${afterSeq}${visPart})`,
+      { method: 'GET' }
+    );
+    assertOk(res, 'GetRunEvents');
+    const data = await res.json();
+    const arr = JSON.parse(data.eventsJson) as unknown[];
+    return arr.map((e) => AgentEventSchema.parse(e));
+  }
+
+  static async renameAgentTask(runId: string, title: string): Promise<AgentRunView> {
+    const res = await fetch(`${getBaseUrl()}/api/agent/RenameTask`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ runId, title }),
+    });
+    assertOk(res, 'RenameTask');
+    const data = await res.json();
+    return AgentRunViewSchema.parse(JSON.parse(data.runJson));
+  }
+
+  static async submitAgentFeedback(input: SubmitFeedbackInput): Promise<FeedbackEventView> {
+    const res = await fetch(`${getBaseUrl()}/api/agent/SubmitFeedback`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+    assertOk(res, 'SubmitFeedback');
+    const data = await res.json();
+    return FeedbackEventViewSchema.parse(JSON.parse(data.feedbackJson));
+  }
+
+  static async listAgentFeedback(runId: string): Promise<FeedbackEventView[]> {
+    if (localOnly()) {
+      return [];
+    }
+    const encoded = encodeURIComponent(runId.replace(/'/g, "''"));
+    const res = await fetch(`${getBaseUrl()}/api/agent/ListFeedback(runId='${encoded}')`, {
+      method: 'GET',
+    });
+    assertOk(res, 'ListFeedback');
+    const data = await res.json();
+    const arr = JSON.parse(data.feedbacksJson) as unknown[];
+    return arr.map((f) => FeedbackEventViewSchema.parse(f));
   }
 
   static async cancelAgentRun(runId: string, reason = 'Cancelled by user'): Promise<AgentRunView> {
@@ -1526,9 +1629,16 @@ export class ApiClient {
     return AgentRunViewSchema.parse(JSON.parse(data.runJson));
   }
 
-  static getAgentEventsUrl(runId: string, lastEventId?: number): string {
+  static getAgentEventsUrl(
+    runId: string,
+    lastEventId?: number,
+    visibility?: VisibilityLevel
+  ): string {
     const base = `${getBaseUrl()}/api/agent/runs/${encodeURIComponent(runId)}/events`;
-    return lastEventId && lastEventId > 0 ? `${base}?lastEventId=${lastEventId}` : base;
+    const qp: string[] = [];
+    if (lastEventId && lastEventId > 0) qp.push(`lastEventId=${lastEventId}`);
+    if (visibility) qp.push(`visibility=${encodeURIComponent(visibility)}`);
+    return qp.length > 0 ? `${base}?${qp.join('&')}` : base;
   }
 
   static parseAgentEvent(jsonText: string): AgentEvent {

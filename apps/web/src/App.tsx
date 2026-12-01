@@ -5,6 +5,7 @@ import { CommandPalette } from './components/ui/CommandPalette';
 import { MetricCatalog } from './components/semantic/MetricCatalog';
 import { MemoryPanel } from './components/memory/MemoryPanel';
 import { ApprovalInbox } from './components/agent/ApprovalInbox';
+import { AgentWorkspacePage } from './pages/AgentWorkspacePage';
 import { WorkspacePage } from './pages/WorkspacePage';
 import { MyDashboardsPage } from './pages/MyDashboardsPage';
 import { useFinanceWorkspace } from './hooks/useFinanceWorkspace';
@@ -52,6 +53,8 @@ export default function App() {
         setApprovalsOpen(true);
       }}
       pendingApprovalCount={ws.pendingApprovalCount}
+      viewerUserId={ws.viewerContext.userId}
+      viewerOrg={ws.viewerContext.organizationId}
       theme={theme}
       onToggleTheme={toggleTheme}
       systemStatus={ws.systemStatus}
@@ -61,7 +64,52 @@ export default function App() {
         isSynthetic: ws.currentSpec.dataProvenance.isSynthetic,
       }}
     >
-      {ws.currentView === 'dashboards' ? (
+      {ws.currentView === 'agent' ? (
+        <AgentWorkspacePage
+          runs={ws.agentRuns}
+          activeRun={ws.agentRun}
+          events={ws.agentEvents}
+          streamMode={ws.agentStreamMode}
+          visibility={ws.visibility}
+          maxVisibility={ws.viewerContext.maxVisibility}
+          pendingApprovalCount={ws.pendingApprovalCount}
+          systemStatus={ws.systemStatus}
+          isLoading={ws.isLoading}
+          isReopened={ws.isReopenedRun}
+          errorMessage={ws.errorMessage}
+          periodSeries={ws.periodSeries}
+          buSlices={ws.buSlices}
+          comparisonData={ws.comparisonData}
+          comparisonMode={ws.comparisonMode}
+          feedbacks={ws.agentFeedbacks}
+          onChangeVisibility={(lvl) => void ws.setVisibility(lvl)}
+          onNewTask={ws.handleNewAgentTask}
+          onSelectRun={(runId) => void ws.handleReopenRun(runId)}
+          onRenameTask={ws.handleRenameTask}
+          onSearchServer={ws.handleSearchRuns}
+          onSubmitPrompt={ws.handlePromptSubmit}
+          onFollowUp={ws.handleFollowUp}
+          onSubmitClarification={ws.handleSubmitAgentClarification}
+          onApproveStep={ws.handleApproveStep}
+          onRejectStep={ws.handleRejectStep}
+          onEditPlan={ws.handleEditPlan}
+          onCancelRun={ws.handleCancelRun}
+          onPauseRun={ws.handlePauseRun}
+          onResumeRun={ws.handleResumeRun}
+          onRetryRun={ws.handleRetryRun}
+          onRetryStep={ws.handleRetryStep}
+          onSubmitFeedback={ws.handleSubmitFeedback}
+          onDismissError={() => ws.setErrorMessage(null)}
+          onOpenMemory={() => {
+            void ws.refreshMemorySnapshot();
+            setMemoryOpen(true);
+          }}
+          onOpenApprovals={() => {
+            void ws.refreshApprovals();
+            setApprovalsOpen(true);
+          }}
+        />
+      ) : ws.currentView === 'dashboards' ? (
         <MyDashboardsPage
           dashboards={ws.savedDashboards}
           recentDashboards={ws.recentDashboards}

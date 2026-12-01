@@ -123,6 +123,8 @@ export type PlanRevisionView = z.infer<typeof PlanRevisionViewSchema>;
 export const AgentRunViewSchema = z.object({
   runId: z.string(),
   conversationId: z.string().nullable().optional(),
+  taskTitle: z.string().nullable().optional(),
+  visibilityLevel: z.enum(['user', 'details', 'admin']).optional(),
   state: RunStateEnum,
   promptDigest: z.string().nullable(),
   goal: z.record(z.string(), z.unknown()).nullable(),

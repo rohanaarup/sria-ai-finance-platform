@@ -5,7 +5,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "cds watch",
+    "dev": "cds serve --with-mocks",
+    "dev:watch": "cds watch",
     "start": "cds-serve",
     "build": "cds build --no-ws-pack",
     "deploy": "cds deploy --to sqlite:sqlite.db",

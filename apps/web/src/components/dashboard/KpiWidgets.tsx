@@ -94,18 +94,24 @@ const MetricTooltipIcon: React.FC<{ metricId: string }> = ({ metricId }) => {
         </div>
       }
     >
-      <span
-        tabIndex={0}
+      <button
+        type="button"
         aria-label={`Formula info for ${glossary.label}`}
         style={{
+          background: 'transparent',
+          border: 'none',
+          padding: 4,
+          minWidth: 24,
+          minHeight: 24,
           color: 'var(--text-tertiary)',
           display: 'inline-flex',
           alignItems: 'center',
+          justifyContent: 'center',
           cursor: 'help',
         }}
       >
         <Info size={13} />
-      </span>
+      </button>
     </Tooltip>
   );
 };

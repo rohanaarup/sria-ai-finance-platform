@@ -98,10 +98,25 @@ export const ProvenanceBadge: React.FC<ProvenanceBadgeProps> = ({
             toggle();
           }}
           className={`prov-badge prov-badge--${compact ? 'compact' : 'full'}${summary.warnings > 0 ? ' prov-badge--warn' : ''}`}
-          aria-label={ariaLabel}
+          title={ariaLabel}
           aria-haspopup="dialog"
           aria-expanded={open}
         >
+          <span
+            style={{
+              position: 'absolute',
+              width: 1,
+              height: 1,
+              padding: 0,
+              margin: -1,
+              overflow: 'hidden',
+              clip: 'rect(0, 0, 0, 0)',
+              whiteSpace: 'nowrap',
+              border: 0,
+            }}
+          >
+            Data provenance{contextLabel ? ` for ${contextLabel}` : ''}:{' '}
+          </span>
           <Database
             size={compact ? 11 : 13}
             style={{ color: stale || synthetic ? 'var(--warning)' : 'var(--positive)' }}

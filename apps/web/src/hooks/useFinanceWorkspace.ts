@@ -135,7 +135,13 @@ export interface RecentDashboardEntry {
 }
 
 export function useFinanceWorkspace() {
-  const [currentView, setCurrentView] = useState<AppNavView>('studio');
+  const initialView: AppNavView =
+    typeof window !== 'undefined' &&
+    (window.location.search.includes('workspace=legacy') ||
+      window.localStorage?.getItem('sria_workspace_mode') === 'legacy')
+      ? 'studio'
+      : 'agent';
+  const [currentView, setCurrentView] = useState<AppNavView>(initialView);
   const [currentSpec, setCurrentSpec] = useState<DashboardSpec>(INITIAL_SPEC);
   const [periodSeries, setPeriodSeries] = useState<PeriodSeriesPoint[]>([]);
   const [buSlices, setBuSlices] = useState<BusinessUnitSlice[]>([]);
@@ -240,6 +246,7 @@ export function useFinanceWorkspace() {
     ApiClient.getApprovedMetrics().then(setApprovedMetrics);
     loadSavedDashboards();
     loadMemorySnapshot();
+    void loadApprovals();
     loadSupplementalBreakdowns(
       '1000',
       2026,
@@ -247,7 +254,7 @@ export function useFinanceWorkspace() {
       ['total_revenue', 'total_expenses', 'net_profit', 'profit_margin'],
       false
     );
-  }, [loadMemorySnapshot, loadSavedDashboards, loadSupplementalBreakdowns]);
+  }, [loadApprovals, loadMemorySnapshot, loadSavedDashboards, loadSupplementalBreakdowns]);
 
   const recordRecent = useCallback((spec: DashboardSpec, cmpMode: boolean) => {
     setRecentDashboards((prev) => {
@@ -313,8 +320,9 @@ export function useFinanceWorkspace() {
       return;
     }
 
-    if (r.state === 'AWAITING_USER') {
+    if (r.state === 'AWAITING_USER' || r.state === 'AWAITING_APPROVAL' || r.state === 'PAUSED') {
       setIsLoading(false);
+      if (r.state === 'AWAITING_APPROVAL') void loadApprovals();
       return;
     }
 
@@ -359,7 +367,9 @@ export function useFinanceWorkspace() {
             setActiveDashboardDbId(null);
             setHasUnsavedChanges(true);
             recordRecent(compiled, wantsComparison);
-            setCurrentView('canvas');
+            if (currentView !== 'agent') {
+              setCurrentView('canvas');
+            }
             toast.success(modifyResult?.summary || 'Dashboard compiled from verified SAP metrics');
           }
         } catch (err) {
@@ -371,8 +381,9 @@ export function useFinanceWorkspace() {
         setExplanationNote(r.finalAnswer);
       }
       void loadMemorySnapshot();
+      void agent.refreshRuns();
     }
-  }, [agent.run, loadMemorySnapshot, loadSupplementalBreakdowns, recordRecent]);
+  }, [agent, agent.run, currentView, loadApprovals, loadMemorySnapshot, loadSupplementalBreakdowns, recordRecent]);
 
   const handlePromptSubmit = async (
     promptText: string,
@@ -653,8 +664,28 @@ export function useFinanceWorkspace() {
     isLoading: isLoading || agent.isRunning,
     currentStep,
     agentRun: agent.run,
+    agentRuns: agent.runHistory,
     agentEvents: agent.events,
     agentStreamMode: agent.streamMode,
+    viewerContext: agent.viewerContext,
+    visibility: agent.visibility,
+    setVisibility: agent.setVisibility,
+    agentFeedbacks: agent.feedbacks,
+    isReopenedRun: agent.isReopened,
+    handleReopenRun: (runId: string) => {
+      setErrorMessage(null);
+      appliedRunIdRef.current = null;
+      return agent.reopenRun(runId);
+    },
+    handleNewAgentTask: () => {
+      setErrorMessage(null);
+      setUnderstood(null);
+      setClarifications(null);
+      agent.clearRun();
+    },
+    handleRenameTask: agent.renameTask,
+    handleSearchRuns: (q: string) => void agent.refreshRuns(q),
+    handleSubmitFeedback: agent.submitFeedback,
     handleCancelRun: (runId: string) => agent.cancelRun(runId),
     handlePauseRun: (runId: string) => agent.pauseRun(runId),
     handleResumeRun: (runId: string) => agent.resumeRun(runId),

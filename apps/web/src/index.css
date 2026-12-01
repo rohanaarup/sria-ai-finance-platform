@@ -15,17 +15,17 @@
   /* Typography — Warm Espresso */
   --text-primary: #1E1912;
   --text-secondary: #5C5142;
-  --text-tertiary: #8E7F6B;
+  --text-tertiary: #675B4B;
 
   /* Brand Accent — Warm Sunflower & Amber Flame */
   --sunflower: #F5B700;
   --sunflower-soft: #FEF3C7;
-  --accent: #C85A0E;
-  --accent-hover: #A84708;
+  --accent: #B04603;
+  --accent-hover: #8F3802;
   --accent-contrast: #FFFFFF;
   --accent-subtle: #FDF0D5;
   --accent-muted: #F5B700;
-  --accent-border: rgba(200, 90, 14, 0.28);
+  --accent-border: rgba(176, 70, 3, 0.30);
 
   /* Borders & Hairlines */
   --border: #E8DEC9;
@@ -33,7 +33,7 @@
   --inner-highlight: rgba(255, 255, 255, 0.85);
 
   /* Semantic Financial Colors */
-  --positive: #15803D;
+  --positive: #126E33;
   --positive-subtle: #E8F8EE;
   --positive-border: #A7DFBC;
 
@@ -41,7 +41,7 @@
   --negative-subtle: #FDECEC;
   --negative-border: #F8BABA;
 
-  --warning: #B45309;
+  --warning: #92400E;
   --warning-subtle: #FEF3C7;
   --warning-border: #F7D774;
 
@@ -54,7 +54,7 @@
   --nav-surface: #221C15;
   --nav-border: rgba(245, 183, 0, 0.12);
   --nav-text: #E5DDD0;
-  --nav-muted: #9A8D7B;
+  --nav-muted: #B8AB98;
   --nav-text-active: #FFFDF8;
 
   /* Topbar Glass */
@@ -96,7 +96,7 @@
   /* Typography — Warm Dark Cream */
   --text-primary: #F5ECD9;
   --text-secondary: #C6B9A3;
-  --text-tertiary: #8B7D68;
+  --text-tertiary: #A59782;
 
   /* Brand Accent — Glowing Warm Sunflower */
   --sunflower: #F5B700;

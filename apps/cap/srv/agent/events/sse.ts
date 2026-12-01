@@ -34,9 +34,10 @@ interface ExpressResponse {
   write(chunk: string): boolean;
   end(): void;
 }
-import { TERMINAL_RUN_STATES } from '@sria/contracts';
+import { TERMINAL_RUN_STATES, VisibilityLevelEnum, type VisibilityLevel } from '@sria/contracts';
 import { AuthGuard } from '../../lib/auth/auth-guard.ts';
 import { runDb } from '../runtime/db-helper.ts';
+import { clampVisibility, projectEventForVisibility, resolveMaxVisibility } from '../visibility.ts';
 import { getRunEventBus, type RunEventBus } from './event-bus.ts';
 
 export interface SseRouteOptions {
@@ -154,9 +155,12 @@ export function registerAgentSseRoute(app: any, opts: SseRouteOptions = {}): voi
         return;
       }
 
-      const maxVisibility: EventVisibility = verified.roles.includes('TenantAdmin')
-        ? 'admin'
-        : 'details';
+      const roleCeiling = resolveMaxVisibility(verified.roles);
+      const rawRequested = typeof req.query?.visibility === 'string' ? req.query.visibility : undefined;
+      const requestedVis = rawRequested && VisibilityLevelEnum.safeParse(rawRequested).success
+        ? (rawRequested as VisibilityLevel)
+        : undefined;
+      const maxVisibility: EventVisibility = clampVisibility(requestedVis, roleCeiling);
       const lastSeq = parseLastEventId(req);
 
       res.status(200);
@@ -179,7 +183,9 @@ export function registerAgentSseRoute(app: any, opts: SseRouteOptions = {}): voi
         if (closed || res.writableEnded) return;
         if (ev.seq <= highestSentSeq) return;
         highestSentSeq = ev.seq;
-        writeSseEvent(res, ev);
+        const projected = projectEventForVisibility(ev, maxVisibility);
+        if (!projected) return;
+        writeSseEvent(res, projected);
         if (ev.type === 'run.completed' || ev.type === 'run.failed' || ev.type === 'run.cancelled') {
           cleanupAndEnd();
         }
@@ -187,7 +193,7 @@ export function registerAgentSseRoute(app: any, opts: SseRouteOptions = {}): voi
 
       const unsubscribe = eventBus.subscribe(runId, (ev) => {
         if (closed) return;
-        if (ev.visibility === 'admin' && maxVisibility !== 'admin') return;
+        if (!projectEventForVisibility(ev, maxVisibility)) return;
         if (!replayDone) {
           buffer.push(ev);
           return;

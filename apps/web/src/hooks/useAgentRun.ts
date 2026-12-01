@@ -4,25 +4,69 @@ import type {
   AgentRunView,
   DashboardRequest,
   DashboardSpec,
+  FeedbackCategory,
+  FeedbackEventView,
+  FeedbackRating,
   PlanEditPatch,
   RunBudget,
+  RunState,
+  ViewerContext,
+  VisibilityLevel,
 } from '@sria/contracts';
 import { TERMINAL_RUN_STATES } from '@sria/contracts';
 import { ApiClient } from '../services/api-client';
 import { mergeUniqueEvents, reduceRunFromEvent } from './agent-run-helpers';
+import { canSelectVisibility } from '../components/agent/workspace-format';
 
 export { mergeUniqueEvents, reduceRunFromEvent };
 
 export function useAgentRun() {
   const [run, setRun] = useState<AgentRunView | null>(null);
+  const [runHistory, setRunHistory] = useState<AgentRunView[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [events, setEvents] = useState<AgentEvent[]>([]);
   const [streamMode, setStreamMode] = useState<'sse' | 'polling' | 'idle'>('idle');
   const [error, setError] = useState<string | null>(null);
+  const [viewerContext, setViewerContext] = useState<ViewerContext>({
+    userId: 'finance_analyst',
+    organizationId: 'ORG_ACME_PILOT',
+    roles: ['FinanceAnalyst'],
+    maxVisibility: 'user',
+  });
+  const [visibility, setVisibilityState] = useState<VisibilityLevel>('user');
+  const [feedbacks, setFeedbacks] = useState<FeedbackEventView[]>([]);
+  const [isReopened, setIsReopened] = useState(false);
 
   const eventSourceRef = useRef<EventSource | null>(null);
   const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const lastSeqRef = useRef<number>(0);
+
+  const refreshRuns = useCallback(async (query?: string, state?: RunState) => {
+    try {
+      const list = query || state
+        ? await ApiClient.searchAgentRuns({ query, state, limit: 30 })
+        : await ApiClient.listAgentRuns(30);
+      setRunHistory(list);
+      return list;
+    } catch {
+      return [];
+    }
+  }, []);
+
+  const loadViewer = useCallback(async () => {
+    try {
+      const vc = await ApiClient.getViewerContext();
+      setViewerContext(vc);
+      setVisibilityState(vc.maxVisibility);
+    } catch {
+      // Offline / unauthenticated fallback keeps lowest privilege `'user'`
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadViewer();
+    void refreshRuns();
+  }, [loadViewer, refreshRuns]);
 
   const stopTransport = useCallback(() => {
     if (eventSourceRef.current) {
@@ -67,11 +111,26 @@ export function useAgentRun() {
   );
 
   const attachStream = useCallback(
-    (initialRun: AgentRunView) => {
+    (initialRun: AgentRunView, visOverride?: VisibilityLevel) => {
       stopTransport();
+      const activeVis = visOverride ?? visibility;
 
-      if (TERMINAL_RUN_STATES.has(initialRun.state)) {
+      if (
+        TERMINAL_RUN_STATES.has(initialRun.state) ||
+        initialRun.state === 'AWAITING_USER' ||
+        initialRun.state === 'AWAITING_APPROVAL' ||
+        initialRun.state === 'PAUSED'
+      ) {
         setStreamMode('idle');
+        void ApiClient.getAgentRunEvents(initialRun.runId, 0, activeVis)
+          .then((evList) => {
+            if (evList.length > 0) {
+              setEvents(evList);
+              lastSeqRef.current = evList[evList.length - 1]!.seq;
+            }
+          })
+          .catch(() => undefined);
+        void refreshRuns();
         return;
       }
 
@@ -81,7 +140,7 @@ export function useAgentRun() {
       }
 
       try {
-        const url = ApiClient.getAgentEventsUrl(initialRun.runId, lastSeqRef.current);
+        const url = ApiClient.getAgentEventsUrl(initialRun.runId, lastSeqRef.current, activeVis);
         const es = new window.EventSource(url, { withCredentials: true });
         eventSourceRef.current = es;
         setStreamMode('sse');
@@ -123,7 +182,7 @@ export function useAgentRun() {
               parsed.type === 'run.failed' ||
               parsed.type === 'run.cancelled'
             ) {
-              void ApiClient.getAgentRun(initialRun.runId)
+              void ApiClient.getAgentRun(initialRun.runId, activeVis)
                 .then((fresh) => {
                   setRun(fresh);
                   if (
@@ -134,6 +193,7 @@ export function useAgentRun() {
                   ) {
                     stopTransport();
                     setStreamMode('idle');
+                    void refreshRuns();
                   }
                 })
                 .catch(() => undefined);
@@ -159,7 +219,7 @@ export function useAgentRun() {
         startPollingFallback(initialRun.runId);
       }
     },
-    [startPollingFallback, stopTransport]
+    [refreshRuns, startPollingFallback, stopTransport, visibility]
   );
 
   const startRun = useCallback(
@@ -176,6 +236,8 @@ export function useAgentRun() {
       stopTransport();
       setError(null);
       setEvents([]);
+      setFeedbacks([]);
+      setIsReopened(false);
       lastSeqRef.current = 0;
 
       const convToUse = input.conversationId ?? conversationId ?? undefined;
@@ -188,9 +250,81 @@ export function useAgentRun() {
       }
       setRun(created);
       attachStream(created);
+      void refreshRuns();
       return created;
     },
-    [attachStream, conversationId, stopTransport]
+    [attachStream, conversationId, refreshRuns, stopTransport]
+  );
+
+  const reopenRun = useCallback(
+    async (runId: string) => {
+      stopTransport();
+      setError(null);
+      lastSeqRef.current = 0;
+      const [fresh, evs, fbList] = await Promise.all([
+        ApiClient.getAgentRun(runId, visibility),
+        ApiClient.getAgentRunEvents(runId, 0, visibility).catch(() => []),
+        ApiClient.listAgentFeedback(runId).catch(() => []),
+      ]);
+      setRun(fresh);
+      if (fresh.conversationId) setConversationId(fresh.conversationId);
+      setEvents(evs);
+      if (evs.length > 0) lastSeqRef.current = evs[evs.length - 1]!.seq;
+      setFeedbacks(fbList);
+      setIsReopened(true);
+      if (!TERMINAL_RUN_STATES.has(fresh.state)) {
+        attachStream(fresh);
+      } else {
+        setStreamMode('idle');
+      }
+      return fresh;
+    },
+    [attachStream, stopTransport, visibility]
+  );
+
+  const changeVisibility = useCallback(
+    async (next: VisibilityLevel) => {
+      if (!canSelectVisibility(next, viewerContext.maxVisibility)) {
+        return;
+      }
+      setVisibilityState(next);
+      if (run) {
+        try {
+          const [fresh, evs] = await Promise.all([
+            ApiClient.getAgentRun(run.runId, next),
+            ApiClient.getAgentRunEvents(run.runId, 0, next),
+          ]);
+          setRun(fresh);
+          setEvents(evs);
+        } catch {
+          // Safe fallback
+        }
+      }
+    },
+    [run, viewerContext.maxVisibility]
+  );
+
+  const renameTask = useCallback(
+    async (runId: string, title: string) => {
+      const updated = await ApiClient.renameAgentTask(runId, title);
+      if (run && run.runId === runId) setRun(updated);
+      await refreshRuns();
+    },
+    [refreshRuns, run]
+  );
+
+  const submitFeedback = useCallback(
+    async (input: {
+      runId: string;
+      rating: FeedbackRating;
+      category: FeedbackCategory;
+      comment?: string;
+    }) => {
+      const created = await ApiClient.submitAgentFeedback(input);
+      setFeedbacks((prev) => [created, ...prev]);
+      return created;
+    },
+    []
   );
 
   const cancelRun = useCallback(
@@ -309,6 +443,8 @@ export function useAgentRun() {
     setConversationId(null);
     setRun(null);
     setEvents([]);
+    setFeedbacks([]);
+    setIsReopened(false);
     setStreamMode('idle');
     setError(null);
     lastSeqRef.current = 0;
@@ -323,6 +459,12 @@ export function useAgentRun() {
 
   return {
     run,
+    runHistory,
+    viewerContext,
+    visibility,
+    setVisibility: changeVisibility,
+    feedbacks,
+    isReopened,
     conversationId,
     setConversationId,
     newConversation,
@@ -331,6 +473,10 @@ export function useAgentRun() {
     isRunning,
     error,
     startRun,
+    refreshRuns,
+    reopenRun,
+    renameTask,
+    submitFeedback,
     cancelRun,
     retryRun,
     pauseRun,

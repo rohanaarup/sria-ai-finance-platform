@@ -11,18 +11,44 @@ import {
   PlanEditPatchSchema,
   RunApprovalStatusEnum,
   RunBudgetSchema,
+  RunStateEnum,
+  ViewerContextSchema,
+  VisibilityLevelEnum,
+  type AgentRunView,
   type DashboardSpec,
-  type RunApprovalStatus
+  type RunApprovalStatus,
+  type RunState,
+  type VisibilityLevel
 } from '@sria/contracts';
 import { AuthGuard } from '../lib/auth/auth-guard.ts';
 import { ensureSemanticLoaded } from '../semantic/runtime.ts';
 import { ApprovalError } from './approvals/approval-service.ts';
+import {
+  clampVisibility,
+  projectRunViewForVisibility,
+  resolveMaxVisibility
+} from './visibility.ts';
 import {
   getRunEngine,
   RunConcurrencyError,
   RunNotFoundError,
   RunRateLimitError
 } from './runtime/run-engine.ts';
+
+function parseOptionalVisibility(raw: string | undefined): VisibilityLevel | undefined {
+  if (!raw) return undefined;
+  const parsed = VisibilityLevelEnum.safeParse(raw);
+  return parsed.success ? parsed.data : undefined;
+}
+
+function serializeRunForViewer(
+  view: AgentRunView,
+  roles: readonly string[],
+  requested?: VisibilityLevel
+): string {
+  const effective = clampVisibility(requested, resolveMaxVisibility(roles));
+  return JSON.stringify(projectRunViewForVisibility(view, effective));
+}
 
 export default class AgentServiceHandler extends cds.ApplicationService {
   async init() {
@@ -92,7 +118,7 @@ export default class AgentServiceHandler extends cds.ApplicationService {
             userRoles: verified.roles
           }
         });
-        return { runJson: JSON.stringify(view) };
+        return { runJson: serializeRunForViewer(view, verified.roles) };
       } catch (err) {
         if (err instanceof RunConcurrencyError || err instanceof RunRateLimitError) {
           return req.error(429, err.message);
@@ -103,7 +129,7 @@ export default class AgentServiceHandler extends cds.ApplicationService {
 
     this.on('GetRun', async (req: Request) => {
       const verified = AuthGuard.tenantContext(req, 'FinanceAnalyst');
-      const { runId } = req.data as { runId: string };
+      const { runId, visibility } = req.data as { runId: string; visibility?: string };
       if (!runId) return req.error(400, 'runId is required.');
 
       try {
@@ -112,7 +138,7 @@ export default class AgentServiceHandler extends cds.ApplicationService {
           userId: verified.userId,
           userRoles: verified.roles
         });
-        return { runJson: JSON.stringify(view) };
+        return { runJson: serializeRunForViewer(view, verified.roles, parseOptionalVisibility(visibility)) };
       } catch (err) {
         if (err instanceof RunNotFoundError) {
           return req.error(404, err.message);
@@ -124,6 +150,7 @@ export default class AgentServiceHandler extends cds.ApplicationService {
     this.on('ListRuns', async (req: Request) => {
       const verified = AuthGuard.tenantContext(req, 'FinanceAnalyst');
       const { limit } = (req.data as { limit?: number }) ?? {};
+      const maxVis = resolveMaxVisibility(verified.roles);
 
       const views = await engine.listRuns(
         {
@@ -133,7 +160,7 @@ export default class AgentServiceHandler extends cds.ApplicationService {
         },
         limit ?? 20
       );
-      return { runsJson: JSON.stringify(views) };
+      return { runsJson: JSON.stringify(views.map((v) => projectRunViewForVisibility(v, maxVis))) };
     });
 
     this.on('CancelRun', async (req: Request) => {
@@ -151,7 +178,7 @@ export default class AgentServiceHandler extends cds.ApplicationService {
           },
           reason || 'Cancelled by user.'
         );
-        return { runJson: JSON.stringify(view) };
+        return { runJson: serializeRunForViewer(view, verified.roles) };
       } catch (err) {
         if (err instanceof RunNotFoundError) {
           return req.error(404, err.message);
@@ -174,7 +201,7 @@ export default class AgentServiceHandler extends cds.ApplicationService {
           userId: verified.userId,
           userRoles: verified.roles
         });
-        return { runJson: JSON.stringify(view) };
+        return { runJson: serializeRunForViewer(view, verified.roles) };
       } catch (err) {
         if (err instanceof RunNotFoundError) {
           return req.error(404, err.message);
@@ -195,7 +222,7 @@ export default class AgentServiceHandler extends cds.ApplicationService {
           userId: verified.userId,
           userRoles: verified.roles
         });
-        return { runJson: JSON.stringify(view) };
+        return { runJson: serializeRunForViewer(view, verified.roles) };
       } catch (err) {
         if (err instanceof RunNotFoundError) {
           return req.error(404, err.message);
@@ -260,7 +287,7 @@ export default class AgentServiceHandler extends cds.ApplicationService {
         );
         return {
           approvalJson: JSON.stringify(res.approval),
-          runJson: JSON.stringify(res.run)
+          runJson: serializeRunForViewer(res.run, verified.roles)
         };
       } catch (err) {
         if (err instanceof ApprovalError) {
@@ -293,7 +320,7 @@ export default class AgentServiceHandler extends cds.ApplicationService {
         );
         return {
           approvalJson: JSON.stringify(res.approval),
-          runJson: JSON.stringify(res.run)
+          runJson: serializeRunForViewer(res.run, verified.roles)
         };
       } catch (err) {
         if (err instanceof ApprovalError) {
@@ -344,7 +371,7 @@ export default class AgentServiceHandler extends cds.ApplicationService {
           },
           { sync: Boolean(sync) }
         );
-        return { runJson: JSON.stringify(view) };
+        return { runJson: serializeRunForViewer(view, verified.roles) };
       } catch (err) {
         if (err instanceof RunNotFoundError) return req.error(404, err.message);
         return req.error(400, (err as Error).message);
@@ -368,7 +395,7 @@ export default class AgentServiceHandler extends cds.ApplicationService {
           },
           { sync: Boolean(sync) }
         );
-        return { runJson: JSON.stringify(view) };
+        return { runJson: serializeRunForViewer(view, verified.roles) };
       } catch (err) {
         if (err instanceof RunNotFoundError) return req.error(404, err.message);
         return req.error(400, (err as Error).message);
@@ -403,7 +430,147 @@ export default class AgentServiceHandler extends cds.ApplicationService {
           },
           { sync: Boolean(sync) }
         );
-        return { runJson: JSON.stringify(view) };
+        return { runJson: serializeRunForViewer(view, verified.roles) };
+      } catch (err) {
+        if (err instanceof RunNotFoundError) return req.error(404, err.message);
+        return req.error(400, (err as Error).message);
+      }
+    });
+
+    // ── G2-09: AGENT SRIA Workspace, Search, Visibility & Non-Sensitive Feedback ─
+
+    this.on('GetViewerContext', async (req: Request) => {
+      const verified = AuthGuard.tenantContext(req, 'FinanceAnalyst');
+      const payload = ViewerContextSchema.parse({
+        userId: verified.userId,
+        organizationId: verified.organizationId,
+        roles: [...verified.roles],
+        maxVisibility: resolveMaxVisibility(verified.roles)
+      });
+      return { viewerJson: JSON.stringify(payload) };
+    });
+
+    this.on('SearchRuns', async (req: Request) => {
+      const verified = AuthGuard.tenantContext(req, 'FinanceAnalyst');
+      const { query, state, limit } = (req.data as {
+        query?: string;
+        state?: string;
+        limit?: number;
+      }) ?? {};
+
+      let parsedState: RunState | undefined;
+      if (state) {
+        try {
+          parsedState = RunStateEnum.parse(state);
+        } catch {
+          return req.error(400, `Invalid run state filter: '${state}'.`);
+        }
+      }
+
+      const maxVis = resolveMaxVisibility(verified.roles);
+      const runs = await engine.searchRuns(
+        {
+          organizationId: verified.organizationId,
+          userId: verified.userId,
+          userRoles: verified.roles
+        },
+        { query, state: parsedState, limit: limit ?? 30 }
+      );
+      return { runsJson: JSON.stringify(runs.map((r) => projectRunViewForVisibility(r, maxVis))) };
+    });
+
+    this.on('GetRunEvents', async (req: Request) => {
+      const verified = AuthGuard.tenantContext(req, 'FinanceAnalyst');
+      const { runId, afterSeq, visibility } = req.data as {
+        runId: string;
+        afterSeq?: number;
+        visibility?: string;
+      };
+      if (!runId) return req.error(400, 'runId is required.');
+
+      try {
+        const events = await engine.getRunEvents(
+          runId,
+          {
+            organizationId: verified.organizationId,
+            userId: verified.userId,
+            userRoles: verified.roles
+          },
+          {
+            afterSeq: afterSeq ?? 0,
+            requestedVisibility: parseOptionalVisibility(visibility)
+          }
+        );
+        return { eventsJson: JSON.stringify(events) };
+      } catch (err) {
+        if (err instanceof RunNotFoundError) return req.error(404, err.message);
+        return req.error(400, (err as Error).message);
+      }
+    });
+
+    this.on('RenameTask', async (req: Request) => {
+      const verified = AuthGuard.tenantContext(req, 'FinanceAnalyst');
+      const { runId, title } = req.data as { runId: string; title: string };
+      if (!runId || !title) return req.error(400, 'runId and title are required.');
+
+      try {
+        const view = await engine.renameTask(runId, title, {
+          organizationId: verified.organizationId,
+          userId: verified.userId,
+          userRoles: verified.roles
+        });
+        return { runJson: serializeRunForViewer(view, verified.roles) };
+      } catch (err) {
+        if (err instanceof RunNotFoundError) return req.error(404, err.message);
+        return req.error(400, (err as Error).message);
+      }
+    });
+
+    this.on('SubmitFeedback', async (req: Request) => {
+      const verified = AuthGuard.tenantContext(req, 'FinanceAnalyst');
+      const { runId, rating, category, comment } = req.data as {
+        runId: string;
+        rating: string;
+        category: string;
+        comment?: string;
+      };
+      if (!runId || !rating || !category) {
+        return req.error(400, 'runId, rating, and category are required.');
+      }
+
+      try {
+        const fb = await engine.submitFeedback(
+          {
+            runId,
+            rating: rating as any,
+            category: category as any,
+            ...(comment !== undefined ? { comment } : {})
+          },
+          {
+            organizationId: verified.organizationId,
+            userId: verified.userId,
+            userRoles: verified.roles
+          }
+        );
+        return { feedbackJson: JSON.stringify(fb) };
+      } catch (err) {
+        if (err instanceof RunNotFoundError) return req.error(404, err.message);
+        return req.error(400, (err as Error).message);
+      }
+    });
+
+    this.on('ListFeedback', async (req: Request) => {
+      const verified = AuthGuard.tenantContext(req, 'FinanceAnalyst');
+      const { runId } = req.data as { runId: string };
+      if (!runId) return req.error(400, 'runId is required.');
+
+      try {
+        const list = await engine.listFeedback(runId, {
+          organizationId: verified.organizationId,
+          userId: verified.userId,
+          userRoles: verified.roles
+        });
+        return { feedbacksJson: JSON.stringify(list) };
       } catch (err) {
         if (err instanceof RunNotFoundError) return req.error(404, err.message);
         return req.error(400, (err as Error).message);

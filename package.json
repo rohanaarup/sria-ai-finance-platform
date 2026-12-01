@@ -18,6 +18,8 @@
     "test:root": "node --test --test-concurrency=1 \"tests/**/*.test.ts\""
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.1",
     "typescript": "^5.7.3"
   },
   "engines": {

@@ -29,6 +29,7 @@ import type {
   DashboardRequest,
   DashboardSpec,
   ExplainVarianceResult,
+  FeedbackEventView,
   ObservationOutcome,
   PlanEditPatch,
   PlanPreviewView,
@@ -41,13 +42,20 @@ import type {
   RunApprovalStatus,
   RunBudget,
   RunFailureCode,
+  RunSearchQuery,
   RunState,
   StepStatus,
-  TaskState
+  SubmitFeedbackInput,
+  TaskState,
+  VisibilityLevel
 } from '@sria/contracts';
 import {
   AgentRunViewSchema,
+  FeedbackEventViewSchema,
   PlanEditPatchSchema,
+  RenameTaskInputSchema,
+  RunSearchQuerySchema,
+  SubmitFeedbackInputSchema,
   TERMINAL_RUN_STATES
 } from '@sria/contracts';
 import { loadConfig } from '../../lib/config/app-config.ts';
@@ -66,6 +74,8 @@ import { LLMPlanner } from '../planner/llm-planner.ts';
 import { getRunEventBus, RunEventBus, redactUnknown } from '../events/event-bus.ts';
 import { ContextManager, type AssembledContextPack } from '../context/context-manager.ts';
 import { getConversationStore, ConversationStore } from '../context/conversation-store.ts';
+import { findSensitiveViolationsInText, sanitizeTextForMemory } from '../context/sensitive-filter.ts';
+import { clampVisibility, projectEventForVisibility, resolveMaxVisibility } from '../visibility.ts';
 import { PolicyDecisionPoint, getPolicyDecisionPoint } from '../policy/decision-point.ts';
 import { ApprovalService, getApprovalService } from '../approvals/approval-service.ts';
 import { PLAN_PREVIEW_STEP_ID, PLAN_PREVIEW_TOOL } from '../approvals/binding.ts';
@@ -175,6 +185,7 @@ interface InternalRunRecord {
   userId: string;
   userRoles: string[];
   idempotencyKey: string | null;
+  taskTitle: string | null;
   rawPrompt: string | null;
   promptDigest: string | null;
   request?: DashboardRequest;
@@ -478,6 +489,7 @@ export class RunEngine {
       userId: ctx.userId,
       userRoles: [...ctx.userRoles],
       idempotencyKey: input.idempotencyKey ?? null,
+      taskTitle: null,
       rawPrompt: input.prompt ?? input.request?.rawPrompt ?? null,
       promptDigest: makePromptDigest(input.prompt ?? input.request?.rawPrompt),
       request: input.request,
@@ -648,7 +660,7 @@ export class RunEngine {
         });
         if (!ver.valid) {
           await this._finalizeCancelled(record, `Plan approval invalid: ${ver.check.reason}`);
-          return { approval: decided, run: this._toView(record) };
+          return { approval: this._approvals.toView(decided), run: this._toView(record) };
         }
       }
 
@@ -677,7 +689,7 @@ export class RunEngine {
     }
 
     record.approvals = await this._approvals.getRunApprovalViews(record.runId, record.tenantId, opts.nowMs);
-    return { approval: decided, run: this._toView(record) };
+    return { approval: this._approvals.toView(decided), run: this._toView(record) };
   }
 
   async rejectStep(
@@ -718,7 +730,7 @@ export class RunEngine {
       );
     }
 
-    return { approval: decided, run: this._toView(record) };
+    return { approval: this._approvals.toView(decided), run: this._toView(record) };
   }
 
   async pauseRun(runId: string, ctx: ExecutionContext, reason = 'Paused by user at step boundary.'): Promise<AgentRunView> {
@@ -1009,6 +1021,152 @@ export class RunEngine {
       .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
       .slice(0, cap)
       .map((r) => this._toView(r));
+  }
+
+  async searchRuns(ctx: ExecutionContext, rawQuery: Partial<RunSearchQuery> = {}): Promise<AgentRunView[]> {
+    this._assertContext(ctx);
+    const parsed = RunSearchQuerySchema.parse(rawQuery);
+    const all = await this.listRuns(ctx, Math.max(parsed.limit, 100));
+    const q = parsed.query?.trim().toLowerCase() ?? '';
+    return all
+      .filter((r) => {
+        if (parsed.state && r.state !== parsed.state) return false;
+        if (!q) return true;
+        const haystack = [
+          r.taskTitle ?? '',
+          r.promptDigest ?? '',
+          r.runId,
+          r.state,
+          (r.goal as any)?.taskType ?? ''
+        ]
+          .join(' ')
+          .toLowerCase();
+        return haystack.includes(q);
+      })
+      .slice(0, parsed.limit);
+  }
+
+  async renameTask(runId: string, rawTitle: string, ctx: ExecutionContext): Promise<AgentRunView> {
+    this._assertContext(ctx);
+    const parsed = RenameTaskInputSchema.parse({ runId, title: rawTitle });
+    const sanitized = sanitizeTextForMemory(parsed.title, {
+      tenantId: ctx.organizationId,
+      userId: ctx.userId,
+      scrubDecimals: false
+    });
+    const nextTitle = sanitized.text.trim().slice(0, 160);
+    if (!nextTitle) {
+      throw new Error('Invalid task title.');
+    }
+    const record = await this._loadOwnedRun(parsed.runId, ctx);
+    record.taskTitle = nextTitle;
+    await this._persistRun(record);
+    await this._writeAudit(record.tenantId, record.userId, 'AGENT_TASK_RENAMED', record.runId, {
+      taskTitleLength: nextTitle.length
+    });
+    return this._toView(record);
+  }
+
+  async getRunEvents(
+    runId: string,
+    ctx: ExecutionContext,
+    opts: { afterSeq?: number; requestedVisibility?: VisibilityLevel } = {}
+  ) {
+    this._assertContext(ctx);
+    const record = await this._loadOwnedRun(runId, ctx);
+    const roleCeiling = resolveMaxVisibility(ctx.userRoles);
+    const effective = clampVisibility(opts.requestedVisibility, roleCeiling);
+    const rawEvents = await this._eventBus.getEvents(record.runId, {
+      tenantId: record.tenantId,
+      afterSeq: opts.afterSeq ?? 0,
+      maxVisibility: effective
+    });
+    return rawEvents
+      .map((ev) => projectEventForVisibility(ev, effective))
+      .filter((ev): ev is NonNullable<typeof ev> => ev !== null);
+  }
+
+  async submitFeedback(
+    rawInput: SubmitFeedbackInput,
+    ctx: ExecutionContext
+  ): Promise<FeedbackEventView> {
+    this._assertContext(ctx);
+    const parsed = SubmitFeedbackInputSchema.parse(rawInput);
+    const record = await this._loadOwnedRun(parsed.runId, ctx);
+
+    let cleanComment: string | null = null;
+    if (parsed.comment && parsed.comment.trim().length > 0) {
+      const trimmed = parsed.comment.trim();
+      const violations = findSensitiveViolationsInText(trimmed, {
+        tenantId: ctx.organizationId,
+        userId: ctx.userId,
+        scrubDecimals: true
+      });
+      if (violations.length > 0) {
+        throw new Error(
+          `Feedback comments must not contain financial amounts, ledger fields, or secrets (${violations.join(', ')}).`
+        );
+      }
+      cleanComment = sanitizeTextForMemory(trimmed, {
+        tenantId: ctx.organizationId,
+        userId: ctx.userId,
+        scrubDecimals: true
+      }).text.slice(0, 400);
+    }
+
+    const feedbackId = randomUUID();
+    const createdAt = new Date().toISOString();
+    await runDb(async (db) => {
+      await db.run(
+        INSERT.into('sria.finance.FeedbackEvents').entries({
+          ID: feedbackId,
+          run_ID: record.runId,
+          tenantId: ctx.organizationId,
+          userId: ctx.userId,
+          rating: parsed.rating,
+          category: parsed.category,
+          comment: cleanComment
+        })
+      );
+    });
+
+    await this._writeAudit(ctx.organizationId, ctx.userId, 'AGENT_FEEDBACK_SUBMITTED', record.runId, {
+      feedbackId,
+      rating: parsed.rating,
+      category: parsed.category,
+      hasComment: Boolean(cleanComment)
+    });
+
+    return FeedbackEventViewSchema.parse({
+      feedbackId,
+      runId: record.runId,
+      rating: parsed.rating,
+      category: parsed.category,
+      comment: cleanComment,
+      createdAt
+    });
+  }
+
+  async listFeedback(runId: string, ctx: ExecutionContext): Promise<FeedbackEventView[]> {
+    this._assertContext(ctx);
+    const record = await this._loadOwnedRun(runId, ctx);
+    const rows = await runDb(async (db) => {
+      return db.run(
+        SELECT.from('sria.finance.FeedbackEvents')
+          .where({ run_ID: record.runId, tenantId: ctx.organizationId, userId: ctx.userId })
+          .orderBy('createdAt desc')
+      );
+    });
+    return (rows ?? []).map((row: any) =>
+      FeedbackEventViewSchema.parse({
+        feedbackId: row.ID,
+        runId: row.run_ID,
+        rating: row.rating,
+        category: row.category,
+        comment: row.comment ?? null,
+        createdAt: row.createdAt ? new Date(row.createdAt).toISOString() : new Date().toISOString()
+      })
+    );
   }
 
   async cancelRun(runId: string, ctx: ExecutionContext, reason = 'Cancelled by user.'): Promise<AgentRunView> {
@@ -2162,6 +2320,23 @@ export class RunEngine {
     this._tracer.endSpan(runSpan, 'OK', undefined, {
       'run.completion_quality': record.completionQuality ?? 'FULL'
     });
+    const finalUsage = record.budgets.snapshot();
+    await this._eventBus.emit({
+      runId: record.runId,
+      tenantId: record.tenantId,
+      type: 'observation.evaluated',
+      status: 'ADMIN_TELEMETRY',
+      summary: `Diagnostics telemetry: tier=${loadConfig().tier}, tokens=${finalUsage.tokens}, models=${finalUsage.modelCalls}.`,
+      outputDigest: {
+        traceId: record.traceId,
+        promptVersion: 'v2',
+        modelCalls: finalUsage.modelCalls,
+        tokens: finalUsage.tokens,
+        environmentTier: loadConfig().tier
+      },
+      budget: finalUsage,
+      visibility: 'admin'
+    });
     await this._eventBus.emit({
       runId: record.runId,
       tenantId: record.tenantId,
@@ -2172,7 +2347,7 @@ export class RunEngine {
         completionQuality: record.completionQuality ?? 'FULL',
         hasDashboard: Boolean(record.dashboardSpec)
       },
-      budget: record.budgets.snapshot(),
+      budget: finalUsage,
       visibility: 'user'
     });
     await this._writeAudit(record.tenantId, record.userId, 'AGENT_RUN_COMPLETED', record.runId, {
@@ -2400,6 +2575,7 @@ export class RunEngine {
         conversationId: record.conversationId,
         state: record.fsm.state,
         idempotencyKey: record.idempotencyKey,
+        taskTitle: record.taskTitle,
         promptDigest: record.promptDigest,
         goalJson: record.goal ? JSON.stringify(record.goal) : null,
         activePlanJson: record.activePlan ? JSON.stringify(record.activePlan) : null,
@@ -2729,6 +2905,7 @@ export class RunEngine {
       userId: row.userId,
       userRoles: ['FinanceAnalyst'],
       idempotencyKey: row.idempotencyKey ?? null,
+      taskTitle: row.taskTitle ?? null,
       rawPrompt: null,
       promptDigest: row.promptDigest ?? null,
       fsm: RunStateMachine.restore(row.state as RunState, []),
@@ -2890,6 +3067,7 @@ export class RunEngine {
     return AgentRunViewSchema.parse({
       runId: record.runId,
       conversationId: record.conversationId,
+      taskTitle: record.taskTitle,
       state: record.fsm.state,
       promptDigest: record.promptDigest,
       goal: record.goal as unknown as Record<string, unknown> | null,
