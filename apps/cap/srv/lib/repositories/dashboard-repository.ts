@@ -237,6 +237,51 @@ export class DashboardRepository {
   }
 
   /**
+   * Share a dashboard with another user in the same organization (owner/admin only)
+   */
+  public async shareDashboard(
+    dashboardId: string,
+    sharedWithUserId: string,
+    permission: 'READ' | 'EDIT',
+    ctx: TenantContext
+  ): Promise<void> {
+    const db = await cds.connect.to('db');
+    const existing = await this.getDashboardById(dashboardId, ctx);
+    if (!existing) {
+      throw new Error(`Dashboard '${dashboardId}' not found or access denied.`);
+    }
+    const isAdmin = (ctx.roles ?? []).includes('TenantAdmin');
+    if (existing.ownerId !== ctx.userId && !isAdmin) {
+      throw new Error(`Unauthorized: Only the owner or TenantAdmin may share dashboard '${dashboardId}'.`);
+    }
+
+    const validatedPermission = permission === 'EDIT' ? 'EDIT' : 'READ';
+    await db.run(
+      INSERT.into(ENTITY_NAMES.DashboardShares).entries({
+        ID: randomUUID(),
+        dashboard_ID: dashboardId,
+        principalType: 'USER',
+        principalId: sharedWithUserId.trim(),
+        permission: validatedPermission,
+        createdAt: new Date().toISOString()
+      })
+    );
+
+    await db.run(
+      INSERT.into(ENTITY_NAMES.AuditEvents).entries({
+        ID: randomUUID(),
+        organizationId: ctx.organizationId,
+        workspaceId: existing.workspace_ID,
+        userId: ctx.userId,
+        action: 'SHARE_DASHBOARD',
+        targetId: dashboardId,
+        sourceSystem: 'sria-app',
+        details: `Dashboard shared with ${sharedWithUserId.trim()} (${validatedPermission})`
+      })
+    );
+  }
+
+  /**
    * Record a non-sensitive audit event
    */
   public async recordAudit(

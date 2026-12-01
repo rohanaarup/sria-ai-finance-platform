@@ -88,6 +88,17 @@
           "attr": {
             "tenantid": "TENANT_B"
           }
+        },
+        "run_approver": {
+          "password": "dev",
+          "roles": [
+            "RunApprover",
+            "FinanceManager",
+            "FinanceAnalyst"
+          ],
+          "attr": {
+            "tenantid": "TENANT_A"
+          }
         }
       }
     }

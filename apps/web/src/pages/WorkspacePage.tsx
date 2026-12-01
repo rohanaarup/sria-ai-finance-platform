@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { AlertCircle, X, ArrowRight, BarChart2 } from 'lucide-react';
-import type { AgentEvent, AgentGoal, AgentRunView, DashboardSpec, ClarificationQuestion } from '@sria/contracts';
+import type { AgentEvent, AgentGoal, AgentRunView, DashboardSpec, ClarificationQuestion, PlanEditPatch } from '@sria/contracts';
 import { PromptComposer } from '../components/ai/PromptComposer';
 import { TemplateGallery, type DashboardTemplate } from '../components/ai/TemplateGallery';
 import { WorkflowProgressIndicator, type ProgressStep } from '../components/ai/WorkflowProgressIndicator';
@@ -33,6 +33,12 @@ interface WorkspacePageProps {
   agentStreamMode?: 'sse' | 'polling' | 'idle';
   onCancelRun?: (runId: string) => void;
   onRetryRun?: (runId: string) => void;
+  onPauseRun?: (runId: string) => void;
+  onResumeRun?: (runId: string) => void;
+  onRetryStep?: (runId: string, stepId: string) => void;
+  onApproveStep?: (approvalId: string, comment?: string) => Promise<void> | void;
+  onRejectStep?: (approvalId: string, comment?: string) => Promise<void> | void;
+  onEditPlan?: (runId: string, patch: PlanEditPatch) => Promise<void> | void;
   onSubmitAgentClarification?: (runId: string, answer: string) => void;
   clarifications: ClarificationQuestion[] | null;
   understood?: { goal: AgentGoal; aiMode?: 'mock' | 'replay' | 'live'; modelId?: string } | null;
@@ -86,6 +92,12 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
   agentStreamMode = 'idle',
   onCancelRun,
   onRetryRun,
+  onPauseRun,
+  onResumeRun,
+  onRetryStep,
+  onApproveStep,
+  onRejectStep,
+  onEditPlan,
   onSubmitAgentClarification,
   clarifications,
   understood,
@@ -166,6 +178,12 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
               streamMode={agentStreamMode}
               onCancel={onCancelRun}
               onRetry={onRetryRun}
+              onPause={onPauseRun}
+              onResume={onResumeRun}
+              onRetryStep={onRetryStep}
+              onApproveStep={onApproveStep}
+              onRejectStep={onRejectStep}
+              onEditPlan={onEditPlan}
               onSubmitClarification={onSubmitAgentClarification}
             />
           )}
@@ -215,6 +233,12 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
               streamMode={agentStreamMode}
               onCancel={onCancelRun}
               onRetry={onRetryRun}
+              onPause={onPauseRun}
+              onResume={onResumeRun}
+              onRetryStep={onRetryStep}
+              onApproveStep={onApproveStep}
+              onRejectStep={onRejectStep}
+              onEditPlan={onEditPlan}
               onSubmitClarification={onSubmitAgentClarification}
             />
           )}

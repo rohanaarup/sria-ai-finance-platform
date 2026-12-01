@@ -50,6 +50,14 @@ export class AuthGuard {
       roles.push('MetricApprover');
       scopes.push('MetricApprover');
     }
+    if (req.user.is('RunApprover') || req.user.is('SriaRunApprover')) {
+      roles.push('RunApprover');
+      scopes.push('RunApprover');
+      if (!roles.includes('FinanceAnalyst')) {
+        roles.push('FinanceAnalyst');
+        scopes.push('FinanceAnalyst');
+      }
+    }
     if (req.user.is('TenantAdmin') || req.user.is('SriaTenantAdministrator') || req.user.is('admin')) {
       roles.push('TenantAdmin');
       scopes.push('TenantAdmin');
@@ -75,7 +83,7 @@ export class AuthGuard {
   /**
    * Asserts that the authenticated user possesses the required scope; throws 403 if missing
    */
-  public static assertScope(req: any, requiredScope: 'FinanceAnalyst' | 'FinanceManager' | 'TenantAdmin' | 'MetricApprover'): AuthenticatedUser {
+  public static assertScope(req: any, requiredScope: 'FinanceAnalyst' | 'FinanceManager' | 'TenantAdmin' | 'MetricApprover' | 'RunApprover'): AuthenticatedUser {
     const user = this.assertAuthenticated(req);
     if (!user.scopes.includes(requiredScope) && !user.roles.includes('TenantAdmin')) {
       return deny(req, 403, `Forbidden: Missing required scope '${requiredScope}'`);
@@ -90,7 +98,7 @@ export class AuthGuard {
    */
   public static tenantContext(
     req: any,
-    requiredScope: 'FinanceAnalyst' | 'FinanceManager' | 'TenantAdmin' | 'MetricApprover' = 'FinanceAnalyst'
+    requiredScope: 'FinanceAnalyst' | 'FinanceManager' | 'TenantAdmin' | 'MetricApprover' | 'RunApprover' = 'FinanceAnalyst'
   ): { organizationId: string; userId: string; roles: string[] } {
     const user = this.assertScope(req, requiredScope);
     return { organizationId: user.tenant, userId: user.id, roles: user.roles };

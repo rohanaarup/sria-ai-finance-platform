@@ -7,7 +7,7 @@
  */
 using { sria.finance as my } from '../../db/schema';
 
-service AgentService @(path: '/api/agent', requires: ['FinanceAnalyst','FinanceManager','TenantAdmin']) {
+service AgentService @(path: '/api/agent', requires: ['FinanceAnalyst','FinanceManager','RunApprover','TenantAdmin']) {
   action StartRun(
     prompt          : String,
     conversationId  : String,
@@ -49,6 +49,62 @@ service AgentService @(path: '/api/agent', requires: ['FinanceAnalyst','FinanceM
 
   action RetryRun(
     runId : String not null
+  ) returns {
+    runJson : LargeString;
+  };
+
+  // G2-08: Policy & Human-in-the-Loop Controls
+  function ListApprovals(
+    runId  : String,
+    status : String,
+    limit  : Integer
+  ) returns {
+    approvalsJson : LargeString;
+  };
+
+  action ApproveStep(
+    approvalId : String not null,
+    comment    : String,
+    sync       : Boolean
+  ) returns {
+    approvalJson : LargeString;
+    runJson      : LargeString;
+  };
+
+  action RejectStep(
+    approvalId : String not null,
+    comment    : String
+  ) returns {
+    approvalJson : LargeString;
+    runJson      : LargeString;
+  };
+
+  action PauseRun(
+    runId  : String not null,
+    reason : String
+  ) returns {
+    runJson : LargeString;
+  };
+
+  action ResumeRun(
+    runId : String not null,
+    sync  : Boolean
+  ) returns {
+    runJson : LargeString;
+  };
+
+  action RetryStep(
+    runId  : String not null,
+    stepId : String not null,
+    sync   : Boolean
+  ) returns {
+    runJson : LargeString;
+  };
+
+  action EditPlan(
+    runId     : String not null,
+    patchJson : LargeString not null,
+    sync      : Boolean
   ) returns {
     runJson : LargeString;
   };

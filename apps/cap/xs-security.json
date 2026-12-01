@@ -18,6 +18,10 @@
     {
       "name": "$XSAPPNAME.MetricApprover",
       "description": "Approve or reject finance metric definitions (four-eyes: never their own proposal)"
+    },
+    {
+      "name": "$XSAPPNAME.RunApprover",
+      "description": "Approve or reject sensitive agent run steps, plan previews, sharing, export, and deletion (D-14/D-15)"
     }
   ],
   "role-templates": [
@@ -62,6 +66,17 @@
       "attribute-references": [
         "tenantid"
       ]
+    },
+    {
+      "name": "RunApprover",
+      "description": "Agent workflow and sensitive action approver",
+      "scope-references": [
+        "$XSAPPNAME.RunApprover",
+        "$XSAPPNAME.FinanceAnalyst"
+      ],
+      "attribute-references": [
+        "tenantid"
+      ]
     }
   ],
   "role-collections": [
@@ -91,6 +106,13 @@
       "description": "Approve Sria finance metric definitions",
       "role-template-references": [
         "$XSAPPNAME.MetricApprover"
+      ]
+    },
+    {
+      "name": "SriaRunApprover",
+      "description": "Approve sensitive AI finance agent plans, sharing, exports, and deletion",
+      "role-template-references": [
+        "$XSAPPNAME.RunApprover"
       ]
     }
   ],

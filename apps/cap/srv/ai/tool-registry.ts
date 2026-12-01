@@ -51,12 +51,20 @@ export type ToolAuditSink = (entry: {
   details: Record<string, unknown>;
 }) => Promise<void> | void;
 
-const BLOCKED_UNTIL_G208 = new Set([
-  'share_dashboard',
+const PERMANENTLY_BLOCKED_TOOLS = new Set([
   'send_email',
   'post_webhook',
-  'external_export'
+  'external_export',
+  'sap_write_back',
+  'post_journal_entry',
+  'post_accounting_document',
+  'write_sap_ledger',
+  'update_ledger',
+  'delete_ledger',
+  'modify_erp'
 ]);
+
+const WRITE_BACK_NAME_RE = /^(?:post|write|update|patch|insert|book|reverse)_|(?:_sap_|sap_write|sap_ledger|_ledger$|_erp$)/i;
 
 export class ToolAuthorizationError extends Error {
   readonly code = 'AUTHZ_DENIED';
@@ -77,9 +85,9 @@ export class ToolRegistry {
   register<TParams, TResult>(manifest: ToolManifest<TParams, TResult>): this {
     assertValidManifest(manifest);
 
-    if (BLOCKED_UNTIL_G208.has(manifest.name)) {
+    if (PERMANENTLY_BLOCKED_TOOLS.has(manifest.name) || WRITE_BACK_NAME_RE.test(manifest.name)) {
       throw new Error(
-        `[ToolRegistry] Tool "${manifest.name}" is blocked until G2-08 approval workflows are implemented.`
+        `[ToolRegistry] Tool "${manifest.name}" is prohibited by Phase 2 policy (no SAP write-back or unapproved external egress).`
       );
     }
     if (this._tools.has(manifest.name)) {

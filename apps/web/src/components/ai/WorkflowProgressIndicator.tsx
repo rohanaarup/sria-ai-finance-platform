@@ -1,6 +1,6 @@
 import React from 'react';
 import { Check, Loader2 } from 'lucide-react';
-import type { AgentEvent, AgentRunView } from '@sria/contracts';
+import type { AgentEvent, AgentRunView, PlanEditPatch } from '@sria/contracts';
 import { RunTimeline } from '../agent/RunTimeline';
 
 export type ProgressStep =
@@ -17,6 +17,12 @@ interface WorkflowProgressIndicatorProps {
   streamMode?: 'sse' | 'polling' | 'idle';
   onCancel?: (runId: string) => void;
   onRetry?: (runId: string) => void;
+  onPause?: (runId: string) => void;
+  onResume?: (runId: string) => void;
+  onRetryStep?: (runId: string, stepId: string) => void;
+  onApproveStep?: (approvalId: string, comment?: string) => Promise<void> | void;
+  onRejectStep?: (approvalId: string, comment?: string) => Promise<void> | void;
+  onEditPlan?: (runId: string, patch: PlanEditPatch) => Promise<void> | void;
   onSubmitClarification?: (runId: string, answer: string) => void;
 }
 
@@ -35,6 +41,12 @@ export const WorkflowProgressIndicator: React.FC<WorkflowProgressIndicatorProps>
   streamMode = 'idle',
   onCancel,
   onRetry,
+  onPause,
+  onResume,
+  onRetryStep,
+  onApproveStep,
+  onRejectStep,
+  onEditPlan,
   onSubmitClarification,
 }) => {
   // G2-05: Prefer server-driven Run Inspector timeline whenever an AgentRun or event stream exists.
@@ -46,6 +58,12 @@ export const WorkflowProgressIndicator: React.FC<WorkflowProgressIndicatorProps>
         streamMode={streamMode}
         onCancel={onCancel}
         onRetry={onRetry}
+        onPause={onPause}
+        onResume={onResume}
+        onRetryStep={onRetryStep}
+        onApproveStep={onApproveStep}
+        onRejectStep={onRejectStep}
+        onEditPlan={onEditPlan}
         onSubmitClarification={onSubmitClarification}
       />
     );

@@ -19,6 +19,8 @@ import { createGovernedToolRegistry } from '../../../apps/cap/srv/agent/tools/in
 import { StepExecutor } from '../../../apps/cap/srv/agent/runtime/executor.ts';
 import { IdempotencyStore } from '../../../apps/cap/srv/agent/runtime/idempotency.ts';
 import { BudgetTracker, DEFAULT_RUN_BUDGET } from '../../../apps/cap/srv/agent/runtime/budgets.ts';
+import { getApprovalService, resetApprovalService } from '../../../apps/cap/srv/agent/approvals/approval-service.ts';
+import { getPolicyDecisionPoint } from '../../../apps/cap/srv/agent/policy/decision-point.ts';
 import { FollowUpRouter } from '../../../apps/cap/srv/ai/follow-up-router.ts';
 import { DashboardRepository } from '../../../apps/cap/srv/lib/repositories/dashboard-repository.ts';
 import { ensureSemanticLoaded } from '../../../apps/cap/srv/semantic/runtime.ts';
@@ -35,6 +37,12 @@ const MANAGER_CTX = {
   organizationId: 'TENANT_A',
   userId: 'alice',
   userRoles: ['FinanceManager']
+};
+
+const APPROVER_CTX = {
+  organizationId: 'TENANT_A',
+  userId: 'bob-approver',
+  userRoles: ['FinanceManager', 'RunApprover']
 };
 
 const NO_ROLE_CTX = {
@@ -82,9 +90,10 @@ const SAMPLE_SPEC: DashboardSpec = {
   }
 };
 
-describe('G2-06.3 — Every Governed Tool (All 18): Success, Validation, Authz, Timeout & Idempotency', () => {
-  it('verifies success, validation error, authz error, AbortSignal timeout, and idempotency across all 18 tools', async () => {
+describe('G2-06.3 — Every Governed Tool (All 20): Success, Validation, Authz, Timeout & Idempotency', () => {
+  it('verifies success, validation error, authz error, AbortSignal timeout, and idempotency across all 20 tools', async () => {
     await ensureSemanticLoaded();
+    resetApprovalService();
     const { url } = await connectTestDb();
     assert.ok(url);
 
@@ -92,9 +101,9 @@ describe('G2-06.3 — Every Governed Tool (All 18): Success, Validation, Authz, 
       const repo = new DashboardRepository();
       const registry = createGovernedToolRegistry({ dashboardRepo: repo });
       const toolNames = registry.listToolNames();
-      assert.equal(toolNames.length, 18);
+      assert.equal(toolNames.length, 20);
 
-      // Seed a report and saved dashboard for tools needing prior artifacts
+      // Seed a report and saved dashboards for tools needing prior artifacts
       const reportDoc = await registry.execute(
         'build_report',
         { companyCode: '1000', fiscalYear: 2026, metrics: ['total_revenue', 'net_profit'] },
@@ -103,6 +112,16 @@ describe('G2-06.3 — Every Governed Tool (All 18): Success, Validation, Authz, 
       const savedOut = (await registry.execute(
         'save_dashboard',
         { title: 'Tool Test Dashboard', spec: SAMPLE_SPEC },
+        MANAGER_CTX
+      )) as { dashboardId: string };
+      const deleteTargetA = (await registry.execute(
+        'save_dashboard',
+        { title: 'Delete Target Registry Test', spec: { ...SAMPLE_SPEC, dashboardId: randomUUID() } },
+        MANAGER_CTX
+      )) as { dashboardId: string };
+      const deleteTargetB = (await registry.execute(
+        'save_dashboard',
+        { title: 'Delete Target Executor Test', spec: { ...SAMPLE_SPEC, dashboardId: randomUUID() } },
         MANAGER_CTX
       )) as { dashboardId: string };
 
@@ -151,6 +170,8 @@ describe('G2-06.3 — Every Governed Tool (All 18): Success, Validation, Authz, 
         save_dashboard: { args: { title: 'Saved Copy', spec: SAMPLE_SPEC }, ctx: MANAGER_CTX },
         reopen_dashboard: { args: { dashboardId: savedOut.dashboardId }, ctx: ANALYST_CTX },
         refresh_dashboard: { args: { dashboardId: savedOut.dashboardId }, ctx: MANAGER_CTX },
+        share_dashboard: { args: { dashboardId: savedOut.dashboardId, sharedWithUserId: 'bob-approver', permission: 'READ' }, ctx: MANAGER_CTX },
+        delete_dashboard: { args: { dashboardId: deleteTargetA.dashboardId }, ctx: MANAGER_CTX },
         get_metric_definition: { args: { metricId: 'total_revenue' }, ctx: ANALYST_CTX },
         search_glossary: { args: { query: 'sales' }, ctx: ANALYST_CTX },
         get_data_provenance: { args: { companyCode: '1000', fiscalYear: 2026, metrics: ['total_revenue'] }, ctx: ANALYST_CTX },
@@ -161,6 +182,8 @@ describe('G2-06.3 — Every Governed Tool (All 18): Success, Validation, Authz, 
 
       const idempStore = new IdempotencyStore();
       const executor = new StepExecutor(registry, idempStore);
+      const approvalSvc = getApprovalService();
+      const pdp = getPolicyDecisionPoint();
 
       for (const toolName of toolNames) {
         const spec = validCases[toolName];
@@ -205,20 +228,62 @@ describe('G2-06.3 — Every Governed Tool (All 18): Success, Validation, Authz, 
         });
         assert.equal(abortOutcome.status, 'CANCELLED', `${toolName} must respect AbortSignal`);
 
-        // 5. Idempotency check (for 'pure' and 'keyed' tools: 2nd StepExecutor call hits cache without duplicate run)
+        // 5. Idempotency & G2-08 Approval Gate check via StepExecutor
         const manifest = registry.get(toolName)!;
+        const execArgs =
+          toolName === 'delete_dashboard'
+            ? { dashboardId: deleteTargetB.dashboardId }
+            : spec.args;
         const stepObj = {
           stepId: 's-idemp',
           stepNumber: 1,
           revision: 0,
           tool: toolName,
-          args: spec.args,
+          args: execArgs,
           purpose: 'Idempotency test',
           dependsOn: [],
           expectedOutput: { minRecords: null, requireEntities: null, requireMetrics: null, allowEmpty: true }
         };
+        const execRunId = `idemp-${toolName}`;
+        const policyEval = pdp.evaluateStep(stepObj, manifest, {
+          runId: execRunId,
+          userId: spec.ctx.userId,
+          organizationId: spec.ctx.organizationId,
+          userRoles: spec.ctx.userRoles
+        });
+        if (policyEval.decision === 'REQUIRE_APPROVAL') {
+          const deniedWithoutApproval = await executor.executeAttempt({
+            runId: execRunId,
+            step: stepObj,
+            ctx: spec.ctx,
+            budgets: new BudgetTracker(DEFAULT_RUN_BUDGET)
+          });
+          assert.equal(deniedWithoutApproval.status, 'FAILED');
+          assert.equal(deniedWithoutApproval.errorCode, 'APPROVAL_REQUIRED');
+
+          const reqApp = await approvalSvc.requestApproval({
+            tenantId: spec.ctx.organizationId,
+            requesterId: spec.ctx.userId,
+            runId: execRunId,
+            stepId: stepObj.stepId,
+            tool: stepObj.tool,
+            args: stepObj.args,
+            scope: 'step',
+            orgWide: policyEval.orgWide,
+            requiresSeparateApprover: policyEval.requiresSeparateApprover,
+            reasonCode: policyEval.record.reasonCode,
+            reason: policyEval.record.reason
+          });
+          await approvalSvc.decideApproval({
+            approvalId: reqApp.approvalId,
+            decision: 'APPROVED',
+            ctx: APPROVER_CTX,
+            comment: 'Approved for test'
+          });
+        }
+
         const firstAttempt = await executor.executeAttempt({
-          runId: `idemp-${toolName}`,
+          runId: execRunId,
           step: stepObj,
           ctx: spec.ctx,
           budgets: new BudgetTracker(DEFAULT_RUN_BUDGET)
@@ -226,7 +291,7 @@ describe('G2-06.3 — Every Governed Tool (All 18): Success, Validation, Authz, 
         assert.equal(firstAttempt.status, 'SUCCESS', `${toolName} step attempt failed: ${firstAttempt.errorMessage}`);
         if (manifest.idempotency !== 'unsafe') {
           const secondAttempt = await executor.executeAttempt({
-            runId: `idemp-${toolName}`,
+            runId: execRunId,
             step: stepObj,
             ctx: spec.ctx,
             budgets: new BudgetTracker(DEFAULT_RUN_BUDGET)

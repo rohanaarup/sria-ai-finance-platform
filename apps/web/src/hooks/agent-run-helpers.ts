@@ -40,6 +40,9 @@ export function reduceRunFromEvent(
     case 'approval.requested':
       nextState = 'AWAITING_APPROVAL';
       break;
+    case 'run.paused':
+      nextState = 'PAUSED';
+      break;
     case 'step.started':
     case 'tool.selected':
       nextState = 'ACTING';

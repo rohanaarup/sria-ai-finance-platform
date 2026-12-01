@@ -4,6 +4,7 @@ import { SystemSettingsDialog } from './components/layout/SystemSettingsDialog';
 import { CommandPalette } from './components/ui/CommandPalette';
 import { MetricCatalog } from './components/semantic/MetricCatalog';
 import { MemoryPanel } from './components/memory/MemoryPanel';
+import { ApprovalInbox } from './components/agent/ApprovalInbox';
 import { WorkspacePage } from './pages/WorkspacePage';
 import { MyDashboardsPage } from './pages/MyDashboardsPage';
 import { useFinanceWorkspace } from './hooks/useFinanceWorkspace';
@@ -16,6 +17,7 @@ export default function App() {
   const [commandOpen, setCommandOpen] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [memoryOpen, setMemoryOpen] = useState(false);
+  const [approvalsOpen, setApprovalsOpen] = useState(false);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -45,6 +47,11 @@ export default function App() {
         void ws.refreshMemorySnapshot();
         setMemoryOpen(true);
       }}
+      onOpenApprovals={() => {
+        void ws.refreshApprovals();
+        setApprovalsOpen(true);
+      }}
+      pendingApprovalCount={ws.pendingApprovalCount}
       theme={theme}
       onToggleTheme={toggleTheme}
       systemStatus={ws.systemStatus}
@@ -82,6 +89,12 @@ export default function App() {
           agentStreamMode={ws.agentStreamMode}
           onCancelRun={ws.handleCancelRun}
           onRetryRun={ws.handleRetryRun}
+          onPauseRun={ws.handlePauseRun}
+          onResumeRun={ws.handleResumeRun}
+          onRetryStep={ws.handleRetryStep}
+          onApproveStep={ws.handleApproveStep}
+          onRejectStep={ws.handleRejectStep}
+          onEditPlan={ws.handleEditPlan}
           onSubmitAgentClarification={ws.handleSubmitAgentClarification}
           clarifications={ws.clarifications}
           understood={ws.understood}
@@ -150,6 +163,15 @@ export default function App() {
         onStartNewConversation={ws.handleNewConversation}
         onDeleteConversation={ws.handleDeleteConversation}
         onForgetAll={ws.handleForgetAllMemory}
+      />
+
+      <ApprovalInbox
+        open={approvalsOpen}
+        onClose={() => setApprovalsOpen(false)}
+        approvals={ws.approvals}
+        onRefresh={() => void ws.refreshApprovals()}
+        onApprove={ws.handleApproveStep}
+        onReject={ws.handleRejectStep}
       />
     </AppShell>
   );

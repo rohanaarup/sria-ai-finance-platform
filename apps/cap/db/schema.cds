@@ -9,3 +9,4 @@ using from './entity-access';
 using from './model-calls';
 using from './agent';
 using from './conversation';
+using from './approval';

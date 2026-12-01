@@ -7,7 +7,6 @@ import {
   GitBranch,
   Loader2,
   Radio,
-  RotateCcw,
   ShieldAlert,
   XCircle,
 } from 'lucide-react';
@@ -16,6 +15,7 @@ import type {
   AgentRunView,
   ComparisonResult,
   ExplainVarianceResult,
+  PlanEditPatch,
   ReportDocument,
 } from '@sria/contracts';
 import { TERMINAL_RUN_STATES } from '@sria/contracts';
@@ -26,6 +26,9 @@ import { ComparisonView } from './ComparisonView';
 import { VarianceView } from './VarianceView';
 import { ReportPreview } from './ReportPreview';
 import { ExplainDrawer } from './ExplainDrawer';
+import { PlanPreview } from './PlanPreview';
+import { ApprovalCard } from './ApprovalCard';
+import { RunControls } from './RunControls';
 import { ContextUsed } from '../memory/ContextUsed';
 
 export interface RunTimelineProps {
@@ -34,6 +37,12 @@ export interface RunTimelineProps {
   streamMode: 'sse' | 'polling' | 'idle';
   onCancel?: (runId: string) => void;
   onRetry?: (runId: string) => void;
+  onPause?: (runId: string) => void;
+  onResume?: (runId: string) => void;
+  onRetryStep?: (runId: string, stepId: string) => void;
+  onApproveStep?: (approvalId: string, comment?: string) => Promise<void> | void;
+  onRejectStep?: (approvalId: string, comment?: string) => Promise<void> | void;
+  onEditPlan?: (runId: string, patch: PlanEditPatch) => Promise<void> | void;
   onSubmitClarification?: (runId: string, answer: string) => void;
   canInspectToolDetails?: boolean;
 }
@@ -69,6 +78,12 @@ export const RunTimeline: React.FC<RunTimelineProps> = ({
   streamMode,
   onCancel,
   onRetry,
+  onPause,
+  onResume,
+  onRetryStep,
+  onApproveStep,
+  onRejectStep,
+  onEditPlan,
   onSubmitClarification,
   canInspectToolDetails = true,
 }) => {
@@ -183,49 +198,15 @@ export const RunTimeline: React.FC<RunTimelineProps> = ({
               <span>Explain how this was produced</span>
             </button>
           )}
-          {run && !isTerminal && onCancel && (
-            <button
-              type="button"
-              onClick={() => onCancel(run.runId)}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 5,
-                fontSize: 11.5,
-                fontWeight: 650,
-                padding: '4px 10px',
-                borderRadius: 6,
-                background: 'var(--negative-subtle)',
-                color: 'var(--negative)',
-                border: '1px solid var(--negative-border)',
-                cursor: 'pointer',
-              }}
-            >
-              <Ban size={12} />
-              <span>Cancel Run</span>
-            </button>
-          )}
-          {run && (run.state === 'FAILED' || run.state === 'CANCELLED') && onRetry && (
-            <button
-              type="button"
-              onClick={() => onRetry(run.runId)}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 5,
-                fontSize: 11.5,
-                fontWeight: 650,
-                padding: '4px 10px',
-                borderRadius: 6,
-                background: 'var(--accent)',
-                color: 'var(--accent-contrast)',
-                border: 'none',
-                cursor: 'pointer',
-              }}
-            >
-              <RotateCcw size={12} />
-              <span>Retry Run</span>
-            </button>
+          {run && (
+            <RunControls
+              run={run}
+              onPause={onPause}
+              onResume={onResume}
+              onCancel={onCancel}
+              onRetry={onRetry}
+              onRetryStep={onRetryStep}
+            />
           )}
         </div>
       </div>
@@ -254,6 +235,35 @@ export const RunTimeline: React.FC<RunTimelineProps> = ({
           <span>Elapsed: {usage.elapsedMs}ms</span>
         </div>
       )}
+
+      {/* G2-08 Plan Preview (shown when run awaits approval or preview was generated) */}
+      {run?.planPreview && (
+        <PlanPreview
+          runId={run.runId}
+          revision={run.revisions.length}
+          preview={run.planPreview}
+          planApproval={run.pendingApprovals?.find((a) => a.stepId === 'plan_preview') ?? null}
+          onApprove={onApproveStep}
+          onReject={onRejectStep}
+          onEditPlan={
+            run.state === 'AWAITING_APPROVAL' || run.state === 'PAUSED' ? onEditPlan : undefined
+          }
+          onCancel={onCancel}
+        />
+      )}
+
+      {/* G2-08 Step-level Bound Approval Cards */}
+      {run?.pendingApprovals &&
+        run.pendingApprovals
+          .filter((a) => a.stepId !== 'plan_preview')
+          .map((approval) => (
+            <ApprovalCard
+              key={approval.approvalId}
+              approval={approval}
+              onApprove={onApproveStep}
+              onReject={onRejectStep}
+            />
+          ))}
 
       {/* Interpreted Goal */}
       {run?.goal && (

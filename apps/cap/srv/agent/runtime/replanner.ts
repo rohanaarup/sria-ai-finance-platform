@@ -7,17 +7,28 @@
  * every revision through PlanValidator (including policy hook for scope expansion).
  */
 import { randomUUID } from 'node:crypto';
-import type { AgentPlan, ObservationOutcome, PlanRevisionView, PlanStep } from '@sria/contracts';
+import type {
+  AgentPlan,
+  ObservationOutcome,
+  PlanPreviewView,
+  PlanRevisionView,
+  PlanStep,
+  PolicyDecisionRecord
+} from '@sria/contracts';
 import type { ExecutionContext } from '../../ai/tool-registry.ts';
 import { BudgetTracker } from './budgets.ts';
 import { PlanValidator } from './plan-validator.ts';
 import { canonicalJson } from './idempotency.ts';
+import { detectScopeExpansion, type ScopeExpansionReport } from '../policy/decision-point.ts';
 
 export interface ReplanResult {
   plan: AgentPlan;
   revisionRecord: PlanRevisionView;
   requiresApproval: boolean;
   approvalReasons: string[];
+  planPreview: PlanPreviewView;
+  policyDecisionRecords: PolicyDecisionRecord[];
+  scopeExpansion: ScopeExpansionReport;
 }
 
 export type ReplanStrategy = (
@@ -65,10 +76,18 @@ export class Replanner {
       throw new Error(`[Replanner] No safe recovery revision available for ${observation.reasonCode}.`);
     }
 
-    // Re-validate revised plan through PlanValidator (schema, tools, authz, DAG, policy hook)
+    // Detect scope expansion (added entities, widened periods, new tools) -> re-enters policy engine (G2-08.6)
+    const scopeExpansion = detectScopeExpansion(currentPlan, proposed);
+
+    // Re-validate revised plan through PlanValidator + PolicyDecisionPoint
     const validated = this._validator.validate(
       { ...proposed, revision: nextRevision, planId: randomUUID() },
-      ctx
+      ctx,
+      {
+        scopeExpanded: scopeExpansion.expanded,
+        scopeExpansionReason: scopeExpansion.reasons.join('; '),
+        runId: ctx.runId
+      }
     );
 
     const diff = computePlanDiff(currentPlan.steps, validated.plan.steps);
@@ -83,7 +102,10 @@ export class Replanner {
       plan: validated.plan,
       revisionRecord,
       requiresApproval: validated.requiresApproval,
-      approvalReasons: validated.approvalReasons
+      approvalReasons: validated.approvalReasons,
+      planPreview: validated.planPreview,
+      policyDecisionRecords: validated.policyDecisionRecords,
+      scopeExpansion
     };
   }
 

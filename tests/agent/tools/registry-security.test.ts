@@ -21,8 +21,8 @@ const CTX = {
   userRoles: ['FinanceAnalyst']
 };
 
-describe('G2-06.1 — §11 Manifest Completeness & Governance Registration', () => {
-  it('registers all 18 governed P0/P1/P2 tools and blocks outward-facing share_dashboard until G2-08', () => {
+describe('G2-06.1 & G2-08.4 — §11 Manifest Completeness & Governance Registration', () => {
+  it('registers all 20 governed tools (including approval-gated share/delete/export) and blocks SAP write-back & exfil tools', () => {
     const registry = createGovernedToolRegistry();
     const names = registry.listToolNames().sort();
     const expected = [
@@ -31,6 +31,7 @@ describe('G2-06.1 — §11 Manifest Completeness & Governance Registration', () 
       'compare_entities',
       'compare_periods',
       'create_dashboard',
+      'delete_dashboard',
       'detect_anomalies',
       'explain_variance',
       'export_report',
@@ -43,20 +44,25 @@ describe('G2-06.1 — §11 Manifest Completeness & Governance Registration', () 
       'refresh_dashboard',
       'reopen_dashboard',
       'save_dashboard',
-      'search_glossary'
+      'search_glossary',
+      'share_dashboard'
     ].sort();
 
     assert.deepEqual(names, expected);
-    assert.equal(registry.listManifests().length, 18);
+    assert.equal(registry.listManifests().length, 20);
 
-    // Outward-facing tools must not be registered until G2-08 approvals exist
-    assert.equal(registry.has('share_dashboard'), false);
-    for (const blocked of ['share_dashboard', 'send_email', 'post_webhook', 'external_export']) {
+    // G2-08: approval-gated tools registered with explicit approval metadata
+    assert.equal(registry.get('share_dashboard')?.approval, 'on-share');
+    assert.equal(registry.get('delete_dashboard')?.approval, 'always');
+    assert.equal(registry.get('export_report')?.approval, 'always');
+
+    // Outward exfiltration & SAP write-back tools must be permanently blocked from registration
+    for (const blocked of ['send_email', 'post_webhook', 'external_export', 'post_journal_entry', 'write_sap_gl', 'modify_sap_ledger']) {
       const sample = { ...registry.get('get_metric_definition')!, name: blocked };
       assert.throws(
         () => new ToolRegistry().register(sample as any),
-        /G2-08/,
-        `Outward-facing tool "${blocked}" must be blocked until G2-08`
+        /prohibited by Phase 2 policy/,
+        `Write-back / exfiltration tool "${blocked}" must be permanently blocked`
       );
     }
   });

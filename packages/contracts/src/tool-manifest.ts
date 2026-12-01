@@ -18,7 +18,7 @@ export type ToolFamily = z.infer<typeof ToolFamilyEnum>;
 export const ToolPriorityEnum = z.enum(['P0', 'P1', 'P2']);
 export type ToolPriority = z.infer<typeof ToolPriorityEnum>;
 
-export const ToolRoleEnum = z.enum(['FinanceAnalyst', 'FinanceManager', 'MetricApprover', 'TenantAdmin']);
+export const ToolRoleEnum = z.enum(['FinanceAnalyst', 'FinanceManager', 'MetricApprover', 'RunApprover', 'TenantAdmin']);
 export type ToolRole = z.infer<typeof ToolRoleEnum>;
 
 export const ToolRiskEnum = z.enum(['low', 'medium', 'high']);

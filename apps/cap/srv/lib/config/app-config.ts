@@ -60,6 +60,12 @@ const EnvSchema = z.object({
   CONTEXT_MAX_TOKENS: z.coerce.number().int().min(1500).max(32_000).default(6700),
   CONTEXT_COMPACT_AFTER_TURNS: z.coerce.number().int().min(2).max(50).default(4),
   CONTEXT_RECENT_TURNS: z.coerce.number().int().min(1).max(10).default(3),
+  // G2-08 Policy Engine & Human-in-the-Loop Approvals (thresholds provisional pending D-14 / D-15)
+  POLICY_ENGINE: z.enum(['on', 'off']).default('on'),
+  POLICY_APPROVAL_TTL_MS: z.coerce.number().int().min(1000).max(86_400_000).default(900_000),
+  POLICY_PLAN_PREVIEW_MAX_STEPS: z.coerce.number().int().min(1).max(20).default(3),
+  POLICY_PLAN_PREVIEW_MAX_ENTITIES: z.coerce.number().int().min(1).max(20).default(2),
+  POLICY_MAX_COST_USD: z.coerce.number().min(0.01).max(100).default(2.0),
   AI_RUNTIME_API_KEY: z.string().min(1).optional(),
   AI_RUNTIME_ENDPOINT: z.string().url().optional(),
   AI_RUNTIME_MODEL: z.string().min(1).optional(),
@@ -112,6 +118,14 @@ export interface AppConfig {
     maxTokens: number;
     compactAfterTurns: number;
     recentTurns: number;
+  };
+  /** G2-08: Policy Engine & HITL Approvals */
+  policyEngine: boolean;
+  policy: {
+    approvalTtlMs: number;
+    planPreviewMaxSteps: number;
+    planPreviewMaxEntities: number;
+    maxCostUsd: number;
   };
   corsAllowedOrigins: string[];
   /** G2-01: semantic layer drives gate and formulas; 'off' = legacy hard-coded catalog (rollback). */
@@ -206,6 +220,13 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       maxTokens: e.CONTEXT_MAX_TOKENS,
       compactAfterTurns: e.CONTEXT_COMPACT_AFTER_TURNS,
       recentTurns: e.CONTEXT_RECENT_TURNS
+    },
+    policyEngine: e.POLICY_ENGINE === 'on',
+    policy: {
+      approvalTtlMs: e.POLICY_APPROVAL_TTL_MS,
+      planPreviewMaxSteps: e.POLICY_PLAN_PREVIEW_MAX_STEPS,
+      planPreviewMaxEntities: e.POLICY_PLAN_PREVIEW_MAX_ENTITIES,
+      maxCostUsd: e.POLICY_MAX_COST_USD
     },
     corsAllowedOrigins,
     semanticLayer: e.SEMANTIC_LAYER === 'on',

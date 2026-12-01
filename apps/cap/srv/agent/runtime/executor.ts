@@ -10,9 +10,12 @@
  */
 import type { PlanStep } from '@sria/contracts';
 import type { ToolRegistry, ExecutionContext } from '../../ai/tool-registry.ts';
+import { loadConfig } from '../../lib/config/app-config.ts';
 import { BudgetTracker } from './budgets.ts';
 import { IdempotencyStore, computeIdempotencyKey } from './idempotency.ts';
 import { extractAllowlistedDigest } from '../tools/manifest.ts';
+import { PolicyDecisionPoint, getPolicyDecisionPoint } from '../policy/decision-point.ts';
+import { ApprovalService, getApprovalService } from '../approvals/approval-service.ts';
 
 export type ToolErrorClass =
   | 'ABORTED'
@@ -122,10 +125,19 @@ export function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> 
 export class StepExecutor {
   private readonly _registry: ToolRegistry;
   private readonly _idempotency: IdempotencyStore;
+  private readonly _pdp: PolicyDecisionPoint;
+  private readonly _approvals: ApprovalService;
 
-  constructor(registry: ToolRegistry, idempotency = new IdempotencyStore()) {
+  constructor(
+    registry: ToolRegistry,
+    idempotency = new IdempotencyStore(),
+    pdp = getPolicyDecisionPoint(),
+    approvals = getApprovalService()
+  ) {
     this._registry = registry;
     this._idempotency = idempotency;
+    this._pdp = pdp;
+    this._approvals = approvals;
   }
 
   get idempotencyStore(): IdempotencyStore {
@@ -138,8 +150,9 @@ export class StepExecutor {
     ctx: ExecutionContext;
     budgets: BudgetTracker;
     runSignal?: AbortSignal;
+    nowMs?: number;
   }): Promise<StepAttemptResult> {
-    const { runId, step, ctx, budgets, runSignal } = params;
+    const { runId, step, ctx, budgets, runSignal, nowMs } = params;
     const toolDef = this._registry.get(step.tool);
     const idempotencyMode = toolDef?.idempotency ?? 'pure';
     const isPure = idempotencyMode === 'pure';
@@ -157,6 +170,64 @@ export class StepExecutor {
         errorMessage: 'Run was cancelled.',
         retryable: false
       };
+    }
+
+    // 0. Policy Decision Point & Cryptographic Approval Binding Guard (G2-08.1 .. G2-08.4)
+    const cfg = loadConfig();
+    if (cfg.policyEngine) {
+      const stepPolicy = this._pdp.evaluateStep(step, toolDef, {
+        organizationId: ctx.organizationId,
+        userId: ctx.userId,
+        userRoles: ctx.userRoles,
+        runId
+      });
+      await this._pdp.auditDecisions([stepPolicy.record], {
+        organizationId: ctx.organizationId,
+        userId: ctx.userId
+      });
+
+      if (stepPolicy.decision === 'DENY') {
+        return {
+          status: 'FAILED',
+          idempotencyKey,
+          fromIdempotencyCache: false,
+          outputDigest: null,
+          durationMs: 0,
+          errorClass:
+            stepPolicy.reasonCode === 'DENY_ROLE_INSUFFICIENT' ||
+            stepPolicy.reasonCode === 'DENY_ENTITY_UNAUTHORIZED'
+              ? 'AUTHZ_DENIED'
+              : 'UNRECOVERABLE',
+          errorCode: stepPolicy.reasonCode,
+          errorMessage: stepPolicy.reason,
+          retryable: false
+        };
+      }
+
+      if (stepPolicy.decision === 'REQUIRE_APPROVAL') {
+        const verified = await this._approvals.verifyForExecution({
+          tenantId: ctx.organizationId,
+          runId,
+          stepId: step.stepId,
+          tool: step.tool,
+          args: step.args,
+          requesterId: ctx.userId,
+          nowMs
+        });
+        if (!verified.valid) {
+          return {
+            status: 'FAILED',
+            idempotencyKey,
+            fromIdempotencyCache: false,
+            outputDigest: null,
+            durationMs: 0,
+            errorClass: 'UNRECOVERABLE',
+            errorCode: 'APPROVAL_REQUIRED',
+            errorMessage: `[${verified.check.reasonCode}] ${verified.check.reason}`,
+            retryable: false
+          };
+        }
+      }
     }
 
     // 1. Idempotency cache check (no budget or provider call if already completed)

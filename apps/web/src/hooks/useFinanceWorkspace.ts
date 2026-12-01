@@ -3,11 +3,13 @@ import { toast } from 'sonner';
 import { DashboardSpecSchema } from '@sria/contracts';
 import type {
   AgentGoal,
+  ApprovalRequestView,
   DashboardSpec,
   ClarificationQuestion,
   MemorySnapshot,
   MetricResult,
   MetricId,
+  PlanEditPatch,
   PreferenceKey,
 } from '@sria/contracts';
 import type { AppNavView } from '../components/layout/AppShell';
@@ -179,6 +181,16 @@ export function useFinanceWorkspace() {
   const [renameDialogOpen, setRenameDialogOpen] = useState(false);
   const [shareDialogOpen, setShareDialogOpen] = useState(false);
   const [memorySnapshot, setMemorySnapshot] = useState<MemorySnapshot | null>(null);
+  const [approvals, setApprovals] = useState<ApprovalRequestView[]>([]);
+
+  const loadApprovals = useCallback(async () => {
+    try {
+      const items = await ApiClient.listApprovals();
+      setApprovals(items);
+    } catch {
+      // Safe fallback when backend unavailable or unauthenticated
+    }
+  }, []);
 
   const loadMemorySnapshot = useCallback(async () => {
     try {
@@ -644,6 +656,27 @@ export function useFinanceWorkspace() {
     agentEvents: agent.events,
     agentStreamMode: agent.streamMode,
     handleCancelRun: (runId: string) => agent.cancelRun(runId),
+    handlePauseRun: (runId: string) => agent.pauseRun(runId),
+    handleResumeRun: (runId: string) => agent.resumeRun(runId),
+    handleRetryStep: (runId: string, stepId: string) => agent.retryStep(runId, stepId),
+    handleEditPlan: async (runId: string, patch: PlanEditPatch) => {
+      await agent.editPlan(runId, patch);
+      await loadApprovals();
+      toast.success('Plan parameters re-validated');
+    },
+    approvals,
+    pendingApprovalCount: approvals.filter((a) => a.status === 'PENDING').length,
+    refreshApprovals: loadApprovals,
+    handleApproveStep: async (approvalId: string, comment?: string) => {
+      await agent.approveStep(approvalId, comment);
+      await loadApprovals();
+      toast.success('Approval granted');
+    },
+    handleRejectStep: async (approvalId: string, comment?: string) => {
+      await agent.rejectStep(approvalId, comment);
+      await loadApprovals();
+      toast.info('Approval rejected and run cancelled');
+    },
     handleRetryRun: (runId: string) => {
       setErrorMessage(null);
       appliedRunIdRef.current = null;

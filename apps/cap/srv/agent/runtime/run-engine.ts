@@ -22,6 +22,7 @@ import type {
   AgentRunView,
   AgentStepView,
   AnalyzeTrendResult,
+  ApprovalRequestView,
   ComparisonResult,
   CompletionQuality,
   ContextUsedDisclosure,
@@ -29,18 +30,26 @@ import type {
   DashboardSpec,
   ExplainVarianceResult,
   ObservationOutcome,
+  PlanEditPatch,
+  PlanPreviewView,
   PlanRevisionView,
   PlanStep,
+  PolicyDecisionRecord,
   PreferenceKey,
   ProvenanceV2,
   ReportDocument,
+  RunApprovalStatus,
   RunBudget,
   RunFailureCode,
   RunState,
   StepStatus,
   TaskState
 } from '@sria/contracts';
-import { AgentRunViewSchema, TERMINAL_RUN_STATES } from '@sria/contracts';
+import {
+  AgentRunViewSchema,
+  PlanEditPatchSchema,
+  TERMINAL_RUN_STATES
+} from '@sria/contracts';
 import { loadConfig } from '../../lib/config/app-config.ts';
 import { ensureSemanticLoaded, getSemanticCatalog } from '../../semantic/runtime.ts';
 import { ensureAccessLoaded, permittedEntities } from '../../dataproduct/access.ts';
@@ -57,6 +66,9 @@ import { LLMPlanner } from '../planner/llm-planner.ts';
 import { getRunEventBus, RunEventBus, redactUnknown } from '../events/event-bus.ts';
 import { ContextManager, type AssembledContextPack } from '../context/context-manager.ts';
 import { getConversationStore, ConversationStore } from '../context/conversation-store.ts';
+import { PolicyDecisionPoint, getPolicyDecisionPoint } from '../policy/decision-point.ts';
+import { ApprovalService, getApprovalService } from '../approvals/approval-service.ts';
+import { PLAN_PREVIEW_STEP_ID, PLAN_PREVIEW_TOOL } from '../approvals/binding.ts';
 import {
   collectQualityWarnings,
   compileDashboardFromToolResults,
@@ -88,6 +100,8 @@ export interface RunEngineOptions {
   eventBus?: RunEventBus;
   tracer?: AgentTracer;
   idempotencyStore?: IdempotencyStore;
+  policyDecisionPoint?: PolicyDecisionPoint;
+  approvalService?: ApprovalService;
   maxToolRetries?: number;
   retryBaseDelayMs?: number;
   retryJitterMs?: number;
@@ -178,6 +192,11 @@ interface InternalRunRecord {
   contextPack: AssembledContextPack | null;
   activeTaskState: TaskState | null;
   activePreferences: Partial<Record<PreferenceKey, string>>;
+  planPreview: PlanPreviewView | null;
+  policyDecisions: PolicyDecisionRecord[];
+  approvals: ApprovalRequestView[];
+  pausedReason: string | null;
+  pauseRequested: boolean;
   traceId: string;
   startedAt: string;
   finishedAt: string | null;
@@ -237,6 +256,8 @@ export class RunEngine {
   private readonly _idempotency: IdempotencyStore;
   private readonly _contextManager: ContextManager;
   private readonly _conversationStore: ConversationStore;
+  private readonly _pdp: PolicyDecisionPoint;
+  private readonly _approvals: ApprovalService;
   private readonly _maxToolRetries: number;
   private readonly _retryBaseDelayMs: number;
   private readonly _retryJitterMs: number;
@@ -261,6 +282,8 @@ export class RunEngine {
     this._eventBus = opts.eventBus ?? getRunEventBus();
     this._tracer = opts.tracer ?? getAgentTracer();
     this._idempotency = opts.idempotencyStore ?? new IdempotencyStore();
+    this._pdp = opts.policyDecisionPoint ?? getPolicyDecisionPoint();
+    this._approvals = opts.approvalService ?? getApprovalService();
     this._contextManager = new ContextManager();
     this._conversationStore = getConversationStore();
     this._goalService = opts.goalService ?? new GoalService();
@@ -268,8 +291,14 @@ export class RunEngine {
     this._llmPlanner =
       opts.llmPlanner ?? new LLMPlanner({ registry: this.registry, templatePlanner: this._templatePlanner });
     this._planValidator =
-      opts.planValidator ?? new PlanValidator({ registry: this.registry, policyHook: opts.policyHook });
-    this._executor = opts.executor ?? new StepExecutor(this.registry, this._idempotency);
+      opts.planValidator ??
+      new PlanValidator({
+        registry: this.registry,
+        policyHook: opts.policyHook,
+        policyDecisionPoint: this._pdp
+      });
+    this._executor =
+      opts.executor ?? new StepExecutor(this.registry, this._idempotency, this._pdp, this._approvals);
     this._observer = opts.observer ?? new Observer();
     this._replanner = opts.replanner ?? new Replanner(this._planValidator, opts.replanStrategy);
     this._responder = opts.responder ?? new Responder();
@@ -466,6 +495,11 @@ export class RunEngine {
       contextPack,
       activeTaskState,
       activePreferences,
+      planPreview: null,
+      policyDecisions: [],
+      approvals: [],
+      pausedReason: null,
+      pauseRequested: false,
       traceId: runSpan.traceId,
       startedAt,
       finishedAt: null,
@@ -552,6 +586,395 @@ export class RunEngine {
   async getRun(runId: string, ctx: ExecutionContext): Promise<AgentRunView> {
     this._assertContext(ctx);
     const record = await this._loadOwnedRun(runId, ctx);
+    record.approvals = await this._approvals.getRunApprovalViews(record.runId, record.tenantId);
+    return this._toView(record);
+  }
+
+  async listApprovals(
+    ctx: ExecutionContext,
+    filter: { runId?: string; status?: RunApprovalStatus; limit?: number } = {}
+  ): Promise<ApprovalRequestView[]> {
+    this._assertContext(ctx);
+    return this._approvals.listApprovals(
+      { organizationId: ctx.organizationId, userId: ctx.userId, userRoles: ctx.userRoles },
+      filter
+    );
+  }
+
+  async approveStep(
+    approvalId: string,
+    ctx: ExecutionContext,
+    comment?: string,
+    opts: { sync?: boolean; nowMs?: number } = {}
+  ): Promise<{ approval: ApprovalRequestView; run: AgentRunView }> {
+    this._assertContext(ctx);
+    const decided = await this._approvals.decideApproval({
+      approvalId,
+      decision: 'APPROVED',
+      ctx: { organizationId: ctx.organizationId, userId: ctx.userId, userRoles: ctx.userRoles },
+      comment,
+      nowMs: opts.nowMs
+    });
+
+    const record = await this._loadTenantRun(decided.runId, ctx.organizationId);
+    record.approvals = await this._approvals.getRunApprovalViews(record.runId, record.tenantId, opts.nowMs);
+
+    await this._eventBus.emit({
+      runId: record.runId,
+      tenantId: record.tenantId,
+      type: 'approval.resolved',
+      stepId: decided.stepId,
+      status: 'APPROVED',
+      summary: `Approval granted by ${ctx.userId} for ${decided.tool}.`,
+      outputDigest: { approvalId: decided.approvalId, decision: 'APPROVED', decidedBy: ctx.userId },
+      budget: record.budgets.snapshot(),
+      visibility: 'user'
+    });
+
+    const stillPending = record.approvals.some((a) => a.status === 'PENDING');
+    if (!stillPending && record.fsm.state === 'AWAITING_APPROVAL') {
+      // Check if plan_preview approval still valid and non-expired before resuming
+      const previewApproval = record.approvals.find((a) => a.stepId === PLAN_PREVIEW_STEP_ID);
+      if (previewApproval && previewApproval.status === 'APPROVED' && record.activePlan) {
+        const planSig = {
+          steps: record.activePlan.steps.map((s) => ({ stepId: s.stepId, tool: s.tool, args: s.args }))
+        };
+        const ver = await this._approvals.verifyPlanPreviewApproval({
+          tenantId: record.tenantId,
+          runId: record.runId,
+          planSignaturePayload: planSig,
+          requesterId: record.userId,
+          nowMs: opts.nowMs
+        });
+        if (!ver.valid) {
+          await this._finalizeCancelled(record, `Plan approval invalid: ${ver.check.reason}`);
+          return { approval: decided, run: this._toView(record) };
+        }
+      }
+
+      const runSpan = this._tracer.startSpan({
+        runId: record.runId,
+        traceId: record.traceId,
+        kind: 'run',
+        name: 'agent.run.resumed_approval',
+        attributes: { 'tenant.id': record.tenantId, 'user.id': record.userId }
+      });
+      const ctl = new AbortController();
+      this._abortControllers.set(record.runId, ctl);
+
+      const p = this._driveRecoveredPlan(record, runSpan, ctl, {
+        ...(record.userRoles ? {} : {}),
+        nowMs: opts.nowMs
+      });
+      this._activeTasks.set(record.runId, p);
+      p.finally(() => {
+        if (this._activeTasks.get(record.runId) === p) this._activeTasks.delete(record.runId);
+        if (record.fsm.isTerminal) this._abortControllers.delete(record.runId);
+      });
+      if (opts.sync !== false) {
+        await p;
+      }
+    }
+
+    record.approvals = await this._approvals.getRunApprovalViews(record.runId, record.tenantId, opts.nowMs);
+    return { approval: decided, run: this._toView(record) };
+  }
+
+  async rejectStep(
+    approvalId: string,
+    ctx: ExecutionContext,
+    comment?: string,
+    opts: { nowMs?: number } = {}
+  ): Promise<{ approval: ApprovalRequestView; run: AgentRunView }> {
+    this._assertContext(ctx);
+    const decided = await this._approvals.decideApproval({
+      approvalId,
+      decision: 'REJECTED',
+      ctx: { organizationId: ctx.organizationId, userId: ctx.userId, userRoles: ctx.userRoles },
+      comment,
+      nowMs: opts.nowMs
+    });
+
+    const record = await this._loadTenantRun(decided.runId, ctx.organizationId);
+    await this._approvals.cancelPendingForRun(record.runId, record.tenantId, 'CANCELLED');
+    record.approvals = await this._approvals.getRunApprovalViews(record.runId, record.tenantId, opts.nowMs);
+
+    await this._eventBus.emit({
+      runId: record.runId,
+      tenantId: record.tenantId,
+      type: 'approval.resolved',
+      stepId: decided.stepId,
+      status: 'REJECTED',
+      summary: `Approval rejected by ${ctx.userId}${comment ? `: ${comment}` : ''}.`,
+      outputDigest: { approvalId: decided.approvalId, decision: 'REJECTED', decidedBy: ctx.userId },
+      budget: record.budgets.snapshot(),
+      visibility: 'user'
+    });
+
+    if (!record.fsm.isTerminal) {
+      await this._finalizeCancelled(
+        record,
+        `Rejected by ${ctx.userId}${comment ? `: ${comment}` : ' (no side effects)'}`
+      );
+    }
+
+    return { approval: decided, run: this._toView(record) };
+  }
+
+  async pauseRun(runId: string, ctx: ExecutionContext, reason = 'Paused by user at step boundary.'): Promise<AgentRunView> {
+    this._assertContext(ctx);
+    const record = await this._loadOwnedRun(runId, ctx);
+    if (record.fsm.isTerminal) {
+      return this._toView(record);
+    }
+    if (record.fsm.state === 'PAUSED') {
+      return this._toView(record);
+    }
+    if (record.fsm.state === 'AWAITING_APPROVAL' || record.fsm.state === 'AWAITING_USER') {
+      record.pausedReason = reason;
+      await this._persistRun(record);
+      return this._toView(record);
+    }
+
+    record.pauseRequested = true;
+    record.pausedReason = reason;
+
+    const active = this._activeTasks.get(runId);
+    if (active) {
+      await Promise.race([
+        active.catch(() => undefined),
+        new Promise((resolve) => setTimeout(resolve, 1500))
+      ]);
+    }
+
+    if (!record.fsm.isTerminal && record.fsm.canTransitionTo('PAUSED')) {
+      await this._transition(record, 'PAUSED', reason);
+      await this._eventBus.emit({
+        runId: record.runId,
+        tenantId: record.tenantId,
+        type: 'run.paused',
+        status: 'PAUSED',
+        summary: reason,
+        budget: record.budgets.snapshot(),
+        visibility: 'user'
+      });
+    }
+
+    record.approvals = await this._approvals.getRunApprovalViews(record.runId, record.tenantId);
+    return this._toView(record);
+  }
+
+  async resumeRun(runId: string, ctx: ExecutionContext, opts: { sync?: boolean } = {}): Promise<AgentRunView> {
+    this._assertContext(ctx);
+    const record = await this._loadOwnedRun(runId, ctx);
+    record.userRoles = [...ctx.userRoles];
+
+    if (record.fsm.state !== 'PAUSED') {
+      throw new Error(`Run '${runId}' is in state '${record.fsm.state}', not PAUSED.`);
+    }
+
+    record.pauseRequested = false;
+    record.pausedReason = null;
+
+    const runSpan = this._tracer.startSpan({
+      runId: record.runId,
+      traceId: record.traceId,
+      kind: 'run',
+      name: 'agent.run.resumed',
+      attributes: { 'tenant.id': record.tenantId, 'user.id': record.userId }
+    });
+    const ctl = new AbortController();
+    this._abortControllers.set(runId, ctl);
+
+    const p = this._driveRecoveredPlan(record, runSpan, ctl);
+    this._activeTasks.set(runId, p);
+    p.finally(() => {
+      if (this._activeTasks.get(runId) === p) this._activeTasks.delete(runId);
+      if (record.fsm.isTerminal) this._abortControllers.delete(runId);
+    });
+
+    if (opts.sync !== false) {
+      await p;
+    }
+    record.approvals = await this._approvals.getRunApprovalViews(record.runId, record.tenantId);
+    return this._toView(record);
+  }
+
+  async retryStep(
+    runId: string,
+    stepId: string,
+    ctx: ExecutionContext,
+    opts: { sync?: boolean } = {}
+  ): Promise<AgentRunView> {
+    this._assertContext(ctx);
+    const record = await this._loadOwnedRun(runId, ctx);
+    record.userRoles = [...ctx.userRoles];
+
+    if (!record.activePlan) {
+      throw new Error(`Run '${runId}' has no plan to retry a step from.`);
+    }
+
+    const targetStep = record.steps.find((s) => s.stepId === stepId);
+    if (!targetStep) {
+      throw new Error(`Step '${stepId}' not found on run '${runId}'.`);
+    }
+
+    if (record.fsm.state === 'FAILED') {
+      // FAILED is terminal on RunStateMachine: spawn a step-boundary continuation run skipping completed steps
+      const resumedPlan: AgentPlan = {
+        ...record.activePlan,
+        planId: randomUUID(),
+        revision: record.activePlan.revision
+      };
+      const continuation = await this.startRun({
+        prePlanned: resumedPlan,
+        goal: record.goal ?? undefined,
+        currentSpec: record.currentSpec,
+        ctx,
+        budget: record.budgets.limits,
+        sync: opts.sync !== false
+      });
+      return continuation;
+    }
+
+    if (record.fsm.state !== 'PAUSED' && record.fsm.state !== 'AWAITING_APPROVAL') {
+      throw new Error(`Run '${runId}' in state '${record.fsm.state}' cannot retry step '${stepId}'.`);
+    }
+
+    targetStep.status = 'PENDING';
+    targetStep.errorCode = null;
+    targetStep.errorMessage = null;
+    targetStep.verdict = null;
+    targetStep.verdictReason = null;
+    await this._persistStep(record.runId, record.tenantId, targetStep);
+
+    if (record.fsm.state === 'PAUSED') {
+      return this.resumeRun(runId, ctx, opts);
+    }
+    record.approvals = await this._approvals.getRunApprovalViews(record.runId, record.tenantId);
+    return this._toView(record);
+  }
+
+  async editPlan(
+    runId: string,
+    rawPatch: PlanEditPatch,
+    ctx: ExecutionContext,
+    opts: { sync?: boolean } = {}
+  ): Promise<AgentRunView> {
+    this._assertContext(ctx);
+    const record = await this._loadOwnedRun(runId, ctx);
+    record.userRoles = [...ctx.userRoles];
+
+    if (record.fsm.state !== 'AWAITING_APPROVAL' && record.fsm.state !== 'PAUSED') {
+      throw new Error(`Run '${runId}' in state '${record.fsm.state}' cannot edit plan (must be AWAITING_APPROVAL or PAUSED).`);
+    }
+    if (!record.activePlan) {
+      throw new Error(`Run '${runId}' has no active plan.`);
+    }
+
+    const patch = PlanEditPatchSchema.parse(rawPatch);
+    const prevPlan = record.activePlan;
+    const nextRevision = prevPlan.revision + 1;
+    const editMap = new Map(patch.stepEdits.map((e) => [e.stepId, e.args]));
+
+    for (const sId of editMap.keys()) {
+      if (!prevPlan.steps.some((s) => s.stepId === sId)) {
+        throw new Error(`Step '${sId}' does not exist in run '${runId}' plan.`);
+      }
+    }
+
+    const nextSteps: PlanStep[] = prevPlan.steps.map((s) => {
+      const editedArgs = editMap.get(s.stepId);
+      if (!editedArgs) return s;
+      return { ...structuredClone(s), args: { ...s.args, ...editedArgs } };
+    });
+
+    const editedPlan: AgentPlan = {
+      ...prevPlan,
+      planId: randomUUID(),
+      revision: nextRevision,
+      steps: nextSteps
+    };
+
+    await this._transition(record, 'PLANNING', patch.reason || 'Re-validating edited plan parameters.');
+
+    // Invalidate any prior approvals for edited steps & plan_preview (cryptographic binding!)
+    await this._approvals.invalidateApprovalsForSteps(
+      record.runId,
+      record.tenantId,
+      [...editMap.keys()],
+      'Plan parameters edited by user; prior approval invalidated.'
+    );
+
+    const validation = this._planValidator.validate(editedPlan, ctx, { runId: record.runId });
+    await this._pdp.auditDecisions(validation.policyDecisionRecords, ctx);
+
+    const diff = {
+      added: [] as string[],
+      removed: [] as string[],
+      modified: [...editMap.keys()]
+    };
+    const revView: PlanRevisionView = {
+      revision: nextRevision,
+      ts: new Date().toISOString(),
+      reason: patch.reason || 'User edited plan parameters via Plan Preview.',
+      diff
+    };
+
+    record.activePlan = validation.plan;
+    record.planPreview = validation.planPreview;
+    record.policyDecisions.push(...validation.policyDecisionRecords);
+    record.revisions.push(revView);
+    record.steps = this._initializeStepStates(validation.plan, record.tenantId, record.runId);
+    await this._persistReplan(record, revView);
+
+    await this._eventBus.emit({
+      runId: record.runId,
+      tenantId: record.tenantId,
+      type: 'plan.revised',
+      status: 'PLANNING',
+      summary: `Plan edited (revision #${nextRevision}): ${diff.modified.join(', ')}`,
+      outputDigest: { revision: nextRevision, diff },
+      budget: record.budgets.snapshot(),
+      visibility: 'user'
+    });
+
+    if (validation.requiresApproval) {
+      await this._createApprovalsForValidation(record, validation, 'plan_preview');
+      await this._transition(record, 'AWAITING_APPROVAL', validation.approvalReasons.join('; '));
+      await this._eventBus.emit({
+        runId: record.runId,
+        tenantId: record.tenantId,
+        type: 'approval.requested',
+        status: 'AWAITING_APPROVAL',
+        summary: `Edited plan requires fresh approval: ${validation.approvalReasons.join('; ')}`,
+        budget: record.budgets.snapshot(),
+        visibility: 'user'
+      });
+      return this._toView(record);
+    }
+
+    record.approvals = await this._approvals.getRunApprovalViews(record.runId, record.tenantId);
+
+    const runSpan = this._tracer.startSpan({
+      runId: record.runId,
+      traceId: record.traceId,
+      kind: 'run',
+      name: 'agent.run.edited_resumed',
+      attributes: { 'tenant.id': record.tenantId, 'user.id': record.userId }
+    });
+    const ctl = new AbortController();
+    this._abortControllers.set(runId, ctl);
+
+    const p = this._driveRecoveredPlan(record, runSpan, ctl);
+    this._activeTasks.set(runId, p);
+    p.finally(() => {
+      if (this._activeTasks.get(runId) === p) this._activeTasks.delete(runId);
+      if (record.fsm.isTerminal) this._abortControllers.delete(runId);
+    });
+    if (opts.sync !== false) {
+      await p;
+    }
     return this._toView(record);
   }
 
@@ -612,6 +1035,8 @@ export class RunEngine {
     }
 
     if (!record.fsm.isTerminal) {
+      await this._approvals.cancelPendingForRun(record.runId, record.tenantId, 'CANCELLED');
+      record.approvals = await this._approvals.getRunApprovalViews(record.runId, record.tenantId);
       await this._finalizeCancelled(record, reason);
     }
     return this._toView(record);
@@ -993,9 +1418,12 @@ export class RunEngine {
           throw new Error('Cannot plan run: missing both request and goal.');
         }
 
-        const validation = this._planValidator.validate(candidatePlan, ctx);
+        const validation = this._planValidator.validate(candidatePlan, ctx, { runId: record.runId });
         record.budgets.checkPlanSteps(validation.plan.steps.length);
         record.activePlan = validation.plan;
+        record.planPreview = validation.planPreview;
+        record.policyDecisions.push(...validation.policyDecisionRecords);
+        await this._pdp.auditDecisions(validation.policyDecisionRecords, ctx);
         record.steps = this._initializeStepStates(validation.plan, record.tenantId, record.runId);
         await this._persistPlanAndSteps(record);
 
@@ -1008,13 +1436,15 @@ export class RunEngine {
           outputDigest: {
             planId: validation.plan.planId,
             stepCount: validation.plan.steps.length,
-            createdBy: validation.plan.createdBy
+            createdBy: validation.plan.createdBy,
+            requiresApproval: validation.requiresApproval
           },
           budget: record.budgets.snapshot(),
           visibility: 'user'
         });
 
         if (validation.requiresApproval) {
+          await this._createApprovalsForValidation(record, validation, 'plan_preview');
           await this._transition(record, 'AWAITING_APPROVAL', validation.approvalReasons.join('; '));
           await this._eventBus.emit({
             runId: record.runId,
@@ -1031,9 +1461,12 @@ export class RunEngine {
       } else {
         // Pre-planned input still MUST pass PlanValidator (never bypass validation!)
         await this._transition(record, 'PLANNING', 'Validating provided plan.');
-        const validation = this._planValidator.validate(record.activePlan, ctx);
+        const validation = this._planValidator.validate(record.activePlan, ctx, { runId: record.runId });
         record.budgets.checkPlanSteps(validation.plan.steps.length);
         record.activePlan = validation.plan;
+        record.planPreview = validation.planPreview;
+        record.policyDecisions.push(...validation.policyDecisionRecords);
+        await this._pdp.auditDecisions(validation.policyDecisionRecords, ctx);
         if (record.steps.length === 0) {
           record.steps = this._initializeStepStates(validation.plan, record.tenantId, record.runId);
         }
@@ -1044,16 +1477,42 @@ export class RunEngine {
           type: 'plan.created',
           status: 'PLANNING',
           summary: `Validated ${validation.plan.steps.length}-step plan.`,
+          outputDigest: {
+            planId: validation.plan.planId,
+            stepCount: validation.plan.steps.length,
+            requiresApproval: validation.requiresApproval
+          },
           budget: record.budgets.snapshot(),
           visibility: 'user'
         });
+
+        if (validation.requiresApproval) {
+          await this._createApprovalsForValidation(record, validation, 'plan_preview');
+          await this._transition(record, 'AWAITING_APPROVAL', validation.approvalReasons.join('; '));
+          await this._eventBus.emit({
+            runId: record.runId,
+            tenantId: record.tenantId,
+            type: 'approval.requested',
+            status: 'AWAITING_APPROVAL',
+            summary: `Policy requires approval: ${validation.approvalReasons.join('; ')}`,
+            budget: record.budgets.snapshot(),
+            visibility: 'user'
+          });
+          this._tracer.endSpan(runSpan, 'OK', undefined, { 'run.paused': 'AWAITING_APPROVAL' });
+          return this._toView(record);
+        }
       }
 
       // Stage 3: Execute Plan–Act–Observe–Replan loop
       await this._executePlanLoop(record, runSpan, abortCtl, ctx);
 
-      // Check if paused inside loop (e.g., ASK_USER or AWAITING_APPROVAL)
-      if (record.fsm.state === 'AWAITING_USER' || record.fsm.state === 'AWAITING_APPROVAL') {
+      // Check if paused/cancelled inside loop (e.g., ASK_USER, AWAITING_APPROVAL, PAUSED, CANCELLED)
+      if (
+        record.fsm.state === 'AWAITING_USER' ||
+        record.fsm.state === 'AWAITING_APPROVAL' ||
+        record.fsm.state === 'PAUSED' ||
+        record.fsm.state === 'CANCELLED'
+      ) {
         this._tracer.endSpan(runSpan, 'OK', undefined, { 'run.paused': record.fsm.state });
         return this._toView(record);
       }
@@ -1070,7 +1529,8 @@ export class RunEngine {
   private async _driveRecoveredPlan(
     record: InternalRunRecord,
     runSpan: AgentSpan,
-    abortCtl: AbortController
+    abortCtl: AbortController,
+    opts: { nowMs?: number } = {}
   ): Promise<AgentRunView> {
     const ctx: ExecutionContext = {
       organizationId: record.tenantId,
@@ -1081,17 +1541,24 @@ export class RunEngine {
     };
 
     try {
-      // Transition cleanly from PAUSED/ACTING/etc. if needed
-      if (record.fsm.state === 'PAUSED') {
-        await this._transition(record, 'ACTING', 'Resuming interrupted run at step boundary.');
-      } else if (record.fsm.state === 'OBSERVING') {
-        await this._transition(record, 'ACTING', 'Resuming interrupted run at step boundary.');
-      } else if (record.fsm.state === 'PLANNING' || record.fsm.state === 'REPLANNING') {
-        await this._transition(record, 'ACTING', 'Resuming interrupted run at step boundary.');
+      // Transition cleanly from PAUSED/AWAITING_APPROVAL/ACTING/etc. if needed
+      if (
+        record.fsm.state === 'PAUSED' ||
+        record.fsm.state === 'AWAITING_APPROVAL' ||
+        record.fsm.state === 'OBSERVING' ||
+        record.fsm.state === 'PLANNING' ||
+        record.fsm.state === 'REPLANNING'
+      ) {
+        await this._transition(record, 'ACTING', 'Resuming run at step boundary.');
       }
 
-      await this._executePlanLoop(record, runSpan, abortCtl, ctx);
-      if (record.fsm.state === 'AWAITING_USER' || record.fsm.state === 'AWAITING_APPROVAL') {
+      await this._executePlanLoop(record, runSpan, abortCtl, ctx, opts);
+      if (
+        record.fsm.state === 'AWAITING_USER' ||
+        record.fsm.state === 'AWAITING_APPROVAL' ||
+        record.fsm.state === 'PAUSED' ||
+        record.fsm.state === 'CANCELLED'
+      ) {
         this._tracer.endSpan(runSpan, 'OK');
         return this._toView(record);
       }
@@ -1107,7 +1574,8 @@ export class RunEngine {
     record: InternalRunRecord,
     runSpan: AgentSpan,
     abortCtl: AbortController,
-    ctx: ExecutionContext
+    ctx: ExecutionContext,
+    opts: { nowMs?: number } = {}
   ): Promise<void> {
     let plan = record.activePlan!;
     let stepIndex = 0;
@@ -1115,15 +1583,97 @@ export class RunEngine {
 
     while (stepIndex < plan.steps.length) {
       this._checkAbortedOrWallClock(record, abortCtl.signal);
+
+      if (record.pauseRequested) {
+        await this._transition(record, 'PAUSED', record.pausedReason ?? 'Paused by user at step boundary.');
+        await this._eventBus.emit({
+          runId: record.runId,
+          tenantId: record.tenantId,
+          type: 'run.paused',
+          status: 'PAUSED',
+          summary: record.pausedReason ?? 'Paused by user at step boundary.',
+          budget: record.budgets.snapshot(),
+          visibility: 'user'
+        });
+        return;
+      }
+
       const step = plan.steps[stepIndex]!;
       const existingStep = record.steps.find(
         (s) => s.stepId === step.stepId && s.revision === plan.revision
       );
 
-      // Skip already-completed steps when recovering from crash or after partial replan!
-      if (existingStep && existingStep.status === 'COMPLETED') {
+      // Skip already-completed or skipped steps when recovering from crash or after partial replan!
+      if (existingStep && (existingStep.status === 'COMPLETED' || existingStep.status === 'SKIPPED')) {
         stepIndex += 1;
         continue;
+      }
+
+      // Per-step Policy Enforcement & Bound Approval Check (G2-08)
+      const manifest = this.registry.get(step.tool);
+      const stepPolicy = this._pdp.evaluateStep(step, manifest, {
+        runId: record.runId,
+        userId: record.userId,
+        organizationId: record.tenantId,
+        userRoles: record.userRoles
+      });
+      await this._pdp.auditDecisions([stepPolicy.record], ctx);
+
+      if (stepPolicy.decision === 'DENY') {
+        const denyErr = new Error(stepPolicy.record.reason);
+        (denyErr as any).failureCode = 'POLICY_DENIED';
+        throw denyErr;
+      }
+
+      if (stepPolicy.decision === 'REQUIRE_APPROVAL') {
+        const approvalCheck = await this._approvals.verifyForExecution({
+          tenantId: record.tenantId,
+          runId: record.runId,
+          stepId: step.stepId,
+          tool: step.tool,
+          args: step.args,
+          requesterId: record.userId,
+          nowMs: opts.nowMs
+        });
+        if (!approvalCheck.valid) {
+          if (approvalCheck.check.reasonCode === 'EXPIRED') {
+            await this._approvals.cancelPendingForRun(record.runId, record.tenantId, 'EXPIRED');
+            await this._finalizeCancelled(record, `Approval expired: ${approvalCheck.check.reason}`);
+            return;
+          }
+          const created = await this._approvals.requestApproval({
+            tenantId: record.tenantId,
+            requesterId: record.userId,
+            runId: record.runId,
+            stepId: step.stepId,
+            tool: step.tool,
+            args: step.args,
+            scope: 'step',
+            orgWide: stepPolicy.orgWide,
+            requiresSeparateApprover: stepPolicy.requiresSeparateApprover,
+            reasonCode: stepPolicy.record.reasonCode,
+            reason: stepPolicy.record.reason,
+            nowMs: opts.nowMs
+          });
+          record.approvals = await this._approvals.getRunApprovalViews(record.runId, record.tenantId, opts.nowMs);
+          await this._transition(record, 'AWAITING_APPROVAL', stepPolicy.record.reason);
+          await this._eventBus.emit({
+            runId: record.runId,
+            tenantId: record.tenantId,
+            type: 'approval.requested',
+            stepId: step.stepId,
+            status: 'AWAITING_APPROVAL',
+            summary: `Step '${step.stepId}' (${step.tool}) requires approval: ${stepPolicy.record.reason}`,
+            outputDigest: {
+              approvalId: created.approvalId,
+              tool: step.tool,
+              reasonCode: stepPolicy.record.reasonCode
+            },
+            budget: record.budgets.snapshot(),
+            visibility: 'user'
+          });
+          return;
+        }
       }
 
       if (record.fsm.state !== 'ACTING') {
@@ -1201,7 +1751,8 @@ export class RunEngine {
           step,
           ctx,
           budgets: record.budgets,
-          runSignal: abortCtl.signal
+          runSignal: abortCtl.signal,
+          nowMs: opts.nowMs
         });
 
         this._tracer.endSpan(
@@ -1348,6 +1899,9 @@ export class RunEngine {
           replansUsed = replanResult.revisionRecord.revision;
           record.revisions.push(replanResult.revisionRecord);
           record.activePlan = replanResult.plan;
+          record.planPreview = replanResult.planPreview;
+          record.policyDecisions.push(...replanResult.policyDecisionRecords);
+          await this._pdp.auditDecisions(replanResult.policyDecisionRecords, ctx);
           plan = replanResult.plan;
 
           stepState.status = outcome.status === 'SUCCESS' ? 'COMPLETED' : 'SKIPPED';
@@ -1359,9 +1913,25 @@ export class RunEngine {
             { 'step.verdict': 'REPLAN' }
           );
 
-          // Add new step placeholders for any newly added steps
+          // Add new step placeholders and preserve already-completed/skipped unchanged steps across revisions
           for (const ns of replanResult.plan.steps) {
-            this._ensureStepState(record, ns, replanResult.plan.revision);
+            const newSt = this._ensureStepState(record, ns, replanResult.plan.revision);
+            const priorDone = record.steps.find(
+              (s) =>
+                s.revision < replanResult.plan.revision &&
+                s.stepId === ns.stepId &&
+                s.tool === ns.tool &&
+                canonicalJson(s.args) === canonicalJson(ns.args) &&
+                (s.status === 'COMPLETED' || s.status === 'SKIPPED')
+            );
+            if (priorDone) {
+              newSt.status = priorDone.status;
+              newSt.attempt = priorDone.attempt;
+              newSt.durationMs = priorDone.durationMs;
+              newSt.outputDigest = priorDone.outputDigest;
+              newSt.verdict = priorDone.verdict;
+              newSt.verdictReason = priorDone.verdictReason;
+            }
           }
           await this._persistReplan(record, replanResult.revisionRecord);
 
@@ -1374,13 +1944,15 @@ export class RunEngine {
             summary: `Plan revision #${replanResult.revisionRecord.revision}: ${replanResult.revisionRecord.reason}`,
             outputDigest: {
               revision: replanResult.revisionRecord.revision,
-              diff: replanResult.revisionRecord.diff
+              diff: replanResult.revisionRecord.diff,
+              scopeExpanded: replanResult.scopeExpansion.expanded
             },
             budget: record.budgets.snapshot(),
             visibility: 'user'
           });
 
           if (replanResult.requiresApproval) {
+            await this._createApprovalsForValidation(record, replanResult, 'replan');
             await this._transition(record, 'AWAITING_APPROVAL', replanResult.approvalReasons.join('; '));
             await this._eventBus.emit({
               runId: record.runId,
@@ -1839,6 +2411,9 @@ export class RunEngine {
         finalAnswer: record.finalAnswer,
         dashboardSpecJson: record.dashboardSpec ? JSON.stringify(record.dashboardSpec) : null,
         contextUsedJson: record.contextUsed ? JSON.stringify(record.contextUsed) : null,
+        planPreviewJson: record.planPreview ? JSON.stringify(record.planPreview) : null,
+        policyDecisionsJson: record.policyDecisions.length > 0 ? JSON.stringify(record.policyDecisions) : null,
+        pausedReason: record.pausedReason ?? null,
         traceId: record.traceId,
         startedAt: record.startedAt,
         finishedAt: record.finishedAt
@@ -1966,6 +2541,117 @@ export class RunEngine {
     return rec;
   }
 
+  private async _createApprovalsForValidation(
+    record: InternalRunRecord,
+    validation: {
+      plan: AgentPlan;
+      planPreview: PlanPreviewView;
+      policyDecisionRecords: PolicyDecisionRecord[];
+      requiresApproval: boolean;
+      approvalReasons: string[];
+    },
+    scope: 'step' | 'plan_preview' | 'replan'
+  ): Promise<void> {
+    if (!validation.requiresApproval) return;
+
+    const requireRecords = validation.policyDecisionRecords.filter((d) => d.decision === 'REQUIRE_APPROVAL');
+    const planSigPayload = {
+      steps: validation.plan.steps.map((s) => ({
+        stepId: s.stepId,
+        tool: s.tool,
+        args: s.args
+      }))
+    };
+
+    for (const dec of requireRecords) {
+      if (dec.stepId === PLAN_PREVIEW_STEP_ID || dec.tool === PLAN_PREVIEW_TOOL) {
+        const previewScope = dec.reasonCode === 'APPROVAL_SCOPE_EXPANSION' ? 'replan' : scope;
+        await this._approvals.requestApproval({
+          tenantId: record.tenantId,
+          requesterId: record.userId,
+          runId: record.runId,
+          stepId: PLAN_PREVIEW_STEP_ID,
+          tool: PLAN_PREVIEW_TOOL,
+          args: planSigPayload,
+          scope: previewScope,
+          orgWide: false,
+          requiresSeparateApprover: false,
+          reasonCode: dec.reasonCode,
+          reason: dec.reason
+        });
+        continue;
+      }
+
+      const step = validation.plan.steps.find((s) => s.stepId === dec.stepId);
+      if (!step) continue;
+      const manifest = this.registry.get(step.tool);
+      const stepEval = this._pdp.evaluateStep(step, manifest, {
+        runId: record.runId,
+        userId: record.userId,
+        organizationId: record.tenantId,
+        userRoles: record.userRoles
+      });
+      await this._approvals.requestApproval({
+        tenantId: record.tenantId,
+        requesterId: record.userId,
+        runId: record.runId,
+        stepId: step.stepId,
+        tool: step.tool,
+        args: step.args,
+        scope: scope === 'replan' ? 'replan' : 'step',
+        orgWide: stepEval.orgWide,
+        requiresSeparateApprover: stepEval.requiresSeparateApprover,
+        reasonCode: dec.reasonCode,
+        reason: dec.reason
+      });
+    }
+
+    // Fallback when a custom policyHook triggered approval without emitting a REQUIRE_APPROVAL PolicyDecisionRecord
+    if (requireRecords.length === 0) {
+      await this._approvals.requestApproval({
+        tenantId: record.tenantId,
+        requesterId: record.userId,
+        runId: record.runId,
+        stepId: PLAN_PREVIEW_STEP_ID,
+        tool: PLAN_PREVIEW_TOOL,
+        args: planSigPayload,
+        scope,
+        orgWide: false,
+        requiresSeparateApprover: false,
+        reasonCode: 'APPROVAL_PLAN_PREVIEW_THRESHOLD',
+        reason: validation.approvalReasons.join('; ') || 'Approval required by policy.'
+      });
+    }
+
+    record.approvals = await this._approvals.getRunApprovalViews(record.runId, record.tenantId);
+    await this._persistRun(record);
+  }
+
+  private async _loadTenantRun(runId: string, tenantId: string): Promise<InternalRunRecord> {
+    const inMem = this._runs.get(runId);
+    if (inMem) {
+      if (inMem.tenantId !== tenantId) {
+        throw new RunNotFoundError(runId);
+      }
+      return inMem;
+    }
+
+    const row = await runDb(async (db) => {
+      const rows = await db.run(
+        SELECT.from('sria.finance.AgentRuns')
+          .where({ ID: runId, tenantId })
+          .limit(1)
+      );
+      return rows?.[0] ?? null;
+    });
+    if (!row) {
+      throw new RunNotFoundError(runId);
+    }
+    const rec = await this._hydrateRecordFromDbRow(row);
+    this._runs.set(runId, rec);
+    return rec;
+  }
+
   private async _loadOwnedRun(runId: string, ctx: ExecutionContext): Promise<InternalRunRecord> {
     const inMem = this._runs.get(runId);
     if (inMem) {
@@ -2034,6 +2720,8 @@ export class RunEngine {
       diff: rv.diffJson ? JSON.parse(rv.diffJson) : { added: [], removed: [], modified: [] }
     }));
 
+    const approvals = await this._approvals.getRunApprovalViews(row.ID, row.tenantId);
+
     return {
       runId: row.ID,
       conversationId: row.conversationId ?? null,
@@ -2046,6 +2734,11 @@ export class RunEngine {
       fsm: RunStateMachine.restore(row.state as RunState, []),
       goal: row.goalJson ? JSON.parse(row.goalJson) : null,
       activePlan: row.activePlanJson ? JSON.parse(row.activePlanJson) : null,
+      planPreview: row.planPreviewJson ? JSON.parse(row.planPreviewJson) : null,
+      approvals,
+      policyDecisions: row.policyDecisionsJson ? JSON.parse(row.policyDecisionsJson) : [],
+      pauseRequested: false,
+      pausedReason: row.pausedReason ?? null,
       budgets: BudgetTracker.fromUsage(budgetLimits, usage),
       completionQuality: (row.completionQuality as CompletionQuality) ?? null,
       failureCode: (row.failureCode as RunFailureCode) ?? null,
@@ -2192,6 +2885,8 @@ export class RunEngine {
       };
     });
 
+    const pendingApprovals = record.approvals.filter((a) => a.status === 'PENDING');
+
     return AgentRunViewSchema.parse({
       runId: record.runId,
       conversationId: record.conversationId,
@@ -2199,6 +2894,11 @@ export class RunEngine {
       promptDigest: record.promptDigest,
       goal: record.goal as unknown as Record<string, unknown> | null,
       plan: record.activePlan as unknown as Record<string, unknown> | null,
+      ...(record.planPreview ? { planPreview: record.planPreview } : {}),
+      ...(pendingApprovals.length > 0 ? { pendingApprovals } : {}),
+      ...(record.approvals.length > 0 ? { approvalHistory: record.approvals } : {}),
+      ...(record.policyDecisions.length > 0 ? { policyDecisions: record.policyDecisions } : {}),
+      ...(record.pausedReason ? { pausedReason: record.pausedReason } : {}),
       budget: record.budgets.limits,
       usage: record.budgets.snapshot(),
       completionQuality: record.completionQuality,

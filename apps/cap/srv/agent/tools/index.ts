@@ -31,6 +31,8 @@ import { createModifyDashboardTool } from './dashboard/modify-dashboard.ts';
 import { createSaveDashboardTool } from './dashboard/save-dashboard.ts';
 import { createReopenDashboardTool } from './dashboard/reopen-dashboard.ts';
 import { createRefreshDashboardTool } from './dashboard/refresh-dashboard.ts';
+import { createShareDashboardTool } from './dashboard/share-dashboard.ts';
+import { createDeleteDashboardTool } from './dashboard/delete-dashboard.ts';
 import { createGetMetricDefinitionTool } from './platform/get-metric-definition.ts';
 import { createSearchGlossaryTool } from './platform/search-glossary.ts';
 import { createGetDataProvenanceTool } from './platform/get-data-provenance.ts';
@@ -62,12 +64,14 @@ export function createGovernedToolRegistry(opts: GovernedRegistryOptions = {}): 
   registry.register(createAnalyzeTrendTool(opts.source, gateOpts));
   registry.register(createDetectAnomaliesTool(opts.source, gateOpts));
 
-  // Dashboard (P0, P1 — share_dashboard excluded until G2-08)
+  // Dashboard (P0, P1 — share_dashboard & delete_dashboard gated behind G2-08 policy approvals)
   registry.register(createDashboardTool(opts.source));
   registry.register(createModifyDashboardTool(opts.source));
   registry.register(createSaveDashboardTool(repo));
   registry.register(createReopenDashboardTool(repo));
   registry.register(createRefreshDashboardTool(opts.source, repo));
+  registry.register(createShareDashboardTool(repo));
+  registry.register(createDeleteDashboardTool(repo));
 
   // Platform (P0, P1, P2)
   registry.register(createGetMetricDefinitionTool(tierOpt));
@@ -93,6 +97,8 @@ export {
   createSaveDashboardTool,
   createReopenDashboardTool,
   createRefreshDashboardTool,
+  createShareDashboardTool,
+  createDeleteDashboardTool,
   createGetMetricDefinitionTool,
   createSearchGlossaryTool,
   createGetDataProvenanceTool,

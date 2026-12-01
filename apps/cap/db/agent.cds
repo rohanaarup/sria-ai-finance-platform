@@ -24,6 +24,9 @@ entity AgentRuns : cuid, managed {
   finalAnswer       : LargeString;
   dashboardSpecJson : LargeString;
   contextUsedJson   : LargeString;
+  planPreviewJson   : LargeString;
+  policyDecisionsJson : LargeString;
+  pausedReason      : String(400);
   traceId           : String(64);
   startedAt         : Timestamp;
   finishedAt        : Timestamp;

@@ -45,3 +45,6 @@ export * from './tool-manifest.js';
 
 // G2-07: Context, Memory & Compaction
 export * from './context-memory.js';
+
+// G2-08: Policy Engine & Human-in-the-Loop Approvals
+export * from './policy-approval.js';

@@ -13,6 +13,7 @@ import {
   AgentEventSchema,
   AgentGoalSchema,
   AgentRunViewSchema,
+  ApprovalRequestViewSchema,
   BASELINE_METRIC_CATALOG,
   ConversationViewSchema,
   MemorySnapshotSchema,
@@ -27,9 +28,12 @@ import type {
   AgentEvent,
   AgentGoal,
   AgentRunView,
+  ApprovalRequestView,
   ConversationView,
   MemorySnapshot,
+  PlanEditPatch,
   PreferenceKey,
+  RunApprovalStatus,
   RunBudget,
   UserPreferenceView,
   MetricCatalogEntry,
@@ -1529,6 +1533,102 @@ export class ApiClient {
 
   static parseAgentEvent(jsonText: string): AgentEvent {
     return AgentEventSchema.parse(JSON.parse(jsonText));
+  }
+
+  // ─── G2-08: Policy & Human-in-the-Loop Controls ────────────────────────────
+
+  static async listApprovals(filter: { runId?: string; status?: RunApprovalStatus; limit?: number } = {}): Promise<ApprovalRequestView[]> {
+    if (localOnly()) {
+      return [];
+    }
+    const qs: string[] = [];
+    if (filter.runId) qs.push(`runId='${encodeURIComponent(filter.runId.replace(/'/g, "''"))}'`);
+    if (filter.status) qs.push(`status='${encodeURIComponent(filter.status)}'`);
+    if (filter.limit !== undefined) qs.push(`limit=${filter.limit}`);
+    const res = await fetch(`${getBaseUrl()}/api/agent/ListApprovals(${qs.join(',')})`, { method: 'GET' });
+    assertOk(res, 'ListApprovals');
+    const data = await res.json();
+    const arr = JSON.parse(data.approvalsJson) as unknown[];
+    return arr.map((item) => ApprovalRequestViewSchema.parse(item));
+  }
+
+  static async approveStep(
+    approvalId: string,
+    comment?: string,
+    sync = false
+  ): Promise<{ approval: ApprovalRequestView; run: AgentRunView }> {
+    const res = await fetch(`${getBaseUrl()}/api/agent/ApproveStep`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approvalId, ...(comment ? { comment } : {}), sync }),
+    });
+    assertOk(res, 'ApproveStep');
+    const data = await res.json();
+    return {
+      approval: ApprovalRequestViewSchema.parse(JSON.parse(data.approvalJson)),
+      run: AgentRunViewSchema.parse(JSON.parse(data.runJson)),
+    };
+  }
+
+  static async rejectStep(
+    approvalId: string,
+    comment?: string
+  ): Promise<{ approval: ApprovalRequestView; run: AgentRunView }> {
+    const res = await fetch(`${getBaseUrl()}/api/agent/RejectStep`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approvalId, ...(comment ? { comment } : {}) }),
+    });
+    assertOk(res, 'RejectStep');
+    const data = await res.json();
+    return {
+      approval: ApprovalRequestViewSchema.parse(JSON.parse(data.approvalJson)),
+      run: AgentRunViewSchema.parse(JSON.parse(data.runJson)),
+    };
+  }
+
+  static async pauseAgentRun(runId: string, reason?: string): Promise<AgentRunView> {
+    const res = await fetch(`${getBaseUrl()}/api/agent/PauseRun`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ runId, ...(reason ? { reason } : {}) }),
+    });
+    assertOk(res, 'PauseRun');
+    const data = await res.json();
+    return AgentRunViewSchema.parse(JSON.parse(data.runJson));
+  }
+
+  static async resumeAgentRun(runId: string, sync = false): Promise<AgentRunView> {
+    const res = await fetch(`${getBaseUrl()}/api/agent/ResumeRun`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ runId, sync }),
+    });
+    assertOk(res, 'ResumeRun');
+    const data = await res.json();
+    return AgentRunViewSchema.parse(JSON.parse(data.runJson));
+  }
+
+  static async retryAgentStep(runId: string, stepId: string, sync = false): Promise<AgentRunView> {
+    const res = await fetch(`${getBaseUrl()}/api/agent/RetryStep`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ runId, stepId, sync }),
+    });
+    assertOk(res, 'RetryStep');
+    const data = await res.json();
+    return AgentRunViewSchema.parse(JSON.parse(data.runJson));
+  }
+
+  static async editAgentPlan(runId: string, patch: PlanEditPatch, sync = false): Promise<AgentRunView> {
+    const res = await fetch(`${getBaseUrl()}/api/agent/EditPlan`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ runId, patchJson: JSON.stringify(patch), sync }),
+    });
+    assertOk(res, 'EditPlan');
+    const data = await res.json();
+    return AgentRunViewSchema.parse(JSON.parse(data.runJson));
   }
 
   // ─── G2-07: Memory, Conversations & Preferences APIs ───────────────────────

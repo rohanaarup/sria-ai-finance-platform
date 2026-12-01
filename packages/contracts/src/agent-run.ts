@@ -6,6 +6,11 @@
  */
 import { z } from 'zod';
 import { ContextUsedDisclosureSchema } from './context-memory.js';
+import {
+  ApprovalRequestViewSchema,
+  PlanPreviewViewSchema,
+  PolicyDecisionRecordSchema
+} from './policy-approval.js';
 
 export const RunStateEnum = z.enum([
   'CREATED',
@@ -131,6 +136,11 @@ export const AgentRunViewSchema = z.object({
   dashboardSpec: z.record(z.string(), z.unknown()).nullable(),
   artifacts: z.record(z.string(), z.unknown()).optional(),
   contextUsed: ContextUsedDisclosureSchema.nullable().optional(),
+  planPreview: PlanPreviewViewSchema.nullable().optional(),
+  pendingApprovals: z.array(ApprovalRequestViewSchema).optional(),
+  approvalHistory: z.array(ApprovalRequestViewSchema).optional(),
+  policyDecisions: z.array(PolicyDecisionRecordSchema).optional(),
+  pausedReason: z.string().nullable().optional(),
   steps: z.array(AgentStepViewSchema),
   revisions: z.array(PlanRevisionViewSchema),
   traceId: z.string().nullable(),

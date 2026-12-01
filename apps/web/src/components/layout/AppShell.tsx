@@ -54,6 +54,8 @@ interface AppShellProps {
   onOpenCommandPalette?: () => void;
   onOpenMetricCatalog?: () => void;
   onOpenMemoryPanel?: () => void;
+  onOpenApprovals?: () => void;
+  pendingApprovalCount?: number;
   theme: ThemeMode;
   onToggleTheme: () => void;
   systemStatus?: SystemHealthStatus | null;
@@ -78,6 +80,8 @@ export const AppShell: React.FC<AppShellProps> = ({
   onOpenCommandPalette,
   onOpenMetricCatalog,
   onOpenMemoryPanel,
+  onOpenApprovals,
+  pendingApprovalCount = 0,
   theme,
   onToggleTheme,
   systemStatus,
@@ -312,6 +316,29 @@ export const AppShell: React.FC<AppShellProps> = ({
               >
                 <Brain size={16} className="sidebar__item-icon" />
                 {!collapsed && <span className="sidebar__item-label">What SRIA remembers</span>}
+              </button>
+            )}
+            {onOpenApprovals && (
+              <button
+                type="button"
+                data-testid="sidebar-approvals-btn"
+                onClick={() => {
+                  onOpenApprovals();
+                  setMobileOpen(false);
+                }}
+                className="sidebar__item"
+                title="Policy Approval Inbox"
+                aria-haspopup="dialog"
+              >
+                <ShieldCheck size={16} className="sidebar__item-icon" />
+                {!collapsed && (
+                  <>
+                    <span className="sidebar__item-label">Approvals</span>
+                    {pendingApprovalCount > 0 && (
+                      <span className="sidebar__badge">{pendingApprovalCount}</span>
+                    )}
+                  </>
+                )}
               </button>
             )}
             <a

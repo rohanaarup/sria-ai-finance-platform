@@ -4,6 +4,7 @@ import type {
   AgentRunView,
   DashboardRequest,
   DashboardSpec,
+  PlanEditPatch,
   RunBudget,
 } from '@sria/contracts';
 import { TERMINAL_RUN_STATES } from '@sria/contracts';
@@ -45,7 +46,12 @@ export function useAgentRun() {
         try {
           const latest = await ApiClient.getAgentRun(runId);
           setRun(latest);
-          if (TERMINAL_RUN_STATES.has(latest.state) || latest.state === 'AWAITING_USER' || latest.state === 'AWAITING_APPROVAL') {
+          if (
+            TERMINAL_RUN_STATES.has(latest.state) ||
+            latest.state === 'AWAITING_USER' ||
+            latest.state === 'AWAITING_APPROVAL' ||
+            latest.state === 'PAUSED'
+          ) {
             stopTransport();
             setStreamMode('idle');
           }
@@ -109,6 +115,9 @@ export function useAgentRun() {
             if (
               parsed.type === 'plan.created' ||
               parsed.type === 'plan.revised' ||
+              parsed.type === 'approval.requested' ||
+              parsed.type === 'approval.resolved' ||
+              parsed.type === 'run.paused' ||
               parsed.type === 'clarification.requested' ||
               parsed.type === 'run.completed' ||
               parsed.type === 'run.failed' ||
@@ -117,7 +126,12 @@ export function useAgentRun() {
               void ApiClient.getAgentRun(initialRun.runId)
                 .then((fresh) => {
                   setRun(fresh);
-                  if (TERMINAL_RUN_STATES.has(fresh.state)) {
+                  if (
+                    TERMINAL_RUN_STATES.has(fresh.state) ||
+                    fresh.state === 'AWAITING_APPROVAL' ||
+                    fresh.state === 'AWAITING_USER' ||
+                    fresh.state === 'PAUSED'
+                  ) {
                     stopTransport();
                     setStreamMode('idle');
                   }
@@ -215,6 +229,72 @@ export function useAgentRun() {
     [attachStream]
   );
 
+  const pauseRun = useCallback(
+    async (runId: string, reason?: string) => {
+      const paused = await ApiClient.pauseAgentRun(runId, reason);
+      setRun(paused);
+      stopTransport();
+      setStreamMode('idle');
+      return paused;
+    },
+    [stopTransport]
+  );
+
+  const resumeRun = useCallback(
+    async (runId: string) => {
+      const resumed = await ApiClient.resumeAgentRun(runId);
+      setRun(resumed);
+      attachStream(resumed);
+      return resumed;
+    },
+    [attachStream]
+  );
+
+  const retryStep = useCallback(
+    async (runId: string, stepId: string) => {
+      const retried = await ApiClient.retryAgentStep(runId, stepId);
+      setRun(retried);
+      attachStream(retried);
+      return retried;
+    },
+    [attachStream]
+  );
+
+  const approveStep = useCallback(
+    async (approvalId: string, comment?: string) => {
+      const res = await ApiClient.approveStep(approvalId, comment);
+      if (run && run.runId === res.run.runId) {
+        setRun(res.run);
+        attachStream(res.run);
+      }
+      return res;
+    },
+    [attachStream, run]
+  );
+
+  const rejectStep = useCallback(
+    async (approvalId: string, comment?: string) => {
+      const res = await ApiClient.rejectStep(approvalId, comment);
+      if (run && run.runId === res.run.runId) {
+        setRun(res.run);
+        stopTransport();
+        setStreamMode('idle');
+      }
+      return res;
+    },
+    [run, stopTransport]
+  );
+
+  const editPlan = useCallback(
+    async (runId: string, patch: PlanEditPatch) => {
+      const updated = await ApiClient.editAgentPlan(runId, patch);
+      setRun(updated);
+      attachStream(updated);
+      return updated;
+    },
+    [attachStream]
+  );
+
   const clearRun = useCallback(() => {
     stopTransport();
     setRun(null);
@@ -234,7 +314,12 @@ export function useAgentRun() {
     lastSeqRef.current = 0;
   }, [stopTransport]);
 
-  const isRunning = run ? !TERMINAL_RUN_STATES.has(run.state) && run.state !== 'AWAITING_USER' && run.state !== 'AWAITING_APPROVAL' : false;
+  const isRunning = run
+    ? !TERMINAL_RUN_STATES.has(run.state) &&
+      run.state !== 'AWAITING_USER' &&
+      run.state !== 'AWAITING_APPROVAL' &&
+      run.state !== 'PAUSED'
+    : false;
 
   return {
     run,
@@ -248,6 +333,12 @@ export function useAgentRun() {
     startRun,
     cancelRun,
     retryRun,
+    pauseRun,
+    resumeRun,
+    retryStep,
+    approveStep,
+    rejectStep,
+    editPlan,
     submitClarification,
     clearRun,
   };

@@ -12,7 +12,13 @@
  *  6. No duplicate (tool, canonicalArgs) within the same plan
  *  7. Policy hook (G2-05 default read-only check; full policy engine in G2-08)
  */
-import type { AgentPlan, PlanStep, RunFailureCode } from '@sria/contracts';
+import type {
+  AgentPlan,
+  PlanPreviewView,
+  PlanStep,
+  PolicyDecisionRecord,
+  RunFailureCode
+} from '@sria/contracts';
 import { AgentPlanSchema } from '@sria/contracts';
 import type { ToolRegistry, ExecutionContext } from '../../ai/tool-registry.ts';
 import type { EnvironmentTier } from '../../lib/config/app-config.ts';
@@ -21,6 +27,12 @@ import { defaultGate } from '../../semantic/gate.ts';
 import type { MetricGate } from '../../semantic/gate.ts';
 import { permittedEntities } from '../../dataproduct/access.ts';
 import { canonicalJson } from './idempotency.ts';
+import {
+  PolicyDecisionPoint,
+  getPolicyDecisionPoint,
+  type StepPolicyEvaluation
+} from '../policy/decision-point.ts';
+import { PLAN_PREVIEW_STEP_ID, PLAN_PREVIEW_TOOL } from '../approvals/binding.ts';
 
 export type PolicyDecision = 'ALLOW' | 'REQUIRE_APPROVAL' | 'DENY';
 
@@ -62,6 +74,7 @@ export interface PlanValidatorOptions {
   registry: ToolRegistry;
   metricGate?: MetricGate;
   policyHook?: PolicyHook;
+  policyDecisionPoint?: PolicyDecisionPoint;
   checkEntityAccess?: boolean;
 }
 
@@ -70,7 +83,8 @@ export class PlanValidator {
   private readonly _tier: EnvironmentTier;
   private readonly _registry: ToolRegistry;
   private readonly _metricGate: MetricGate;
-  private readonly _policyHook: PolicyHook;
+  private readonly _policyHook?: PolicyHook;
+  private readonly _pdp: PolicyDecisionPoint;
   private readonly _checkEntityAccess: boolean;
 
   constructor(opts: PlanValidatorOptions) {
@@ -78,11 +92,28 @@ export class PlanValidator {
     this._tier = opts.tier ?? loadConfig().tier;
     this._registry = opts.registry;
     this._metricGate = opts.metricGate ?? defaultGate();
-    this._policyHook = opts.policyHook ?? defaultG205PolicyHook;
+    this._policyHook = opts.policyHook;
+    this._pdp = opts.policyDecisionPoint ?? getPolicyDecisionPoint();
     this._checkEntityAccess = opts.checkEntityAccess ?? true;
   }
 
-  validate(rawPlan: unknown, ctx: ExecutionContext): { plan: AgentPlan; requiresApproval: boolean; approvalReasons: string[] } {
+  validate(
+    rawPlan: unknown,
+    ctx: ExecutionContext,
+    policyOpts: {
+      scopeExpanded?: boolean;
+      scopeExpansionReason?: string;
+      estimatedRunCostUsd?: number;
+      runId?: string;
+    } = {}
+  ): {
+    plan: AgentPlan;
+    requiresApproval: boolean;
+    approvalReasons: string[];
+    planPreview: PlanPreviewView;
+    stepDecisions: StepPolicyEvaluation[];
+    policyDecisionRecords: PolicyDecisionRecord[];
+  } {
     const parsed = AgentPlanSchema.safeParse(rawPlan);
     if (!parsed.success) {
       throw new PlanValidationError(
@@ -203,20 +234,78 @@ export class PlanValidator {
         }
       }
 
-      // 7. Policy hook
-      const pol = this._policyHook(step, ctx, this._tier);
-      if (pol.decision === 'DENY') {
-        policyDenied = true;
-        problems.push(`Step ${step.stepId} denied by policy (${pol.reasonCode}): ${pol.reason}`);
-      } else if (pol.decision === 'REQUIRE_APPROVAL') {
-        requiresApproval = true;
-        approvalReasons.push(`${step.stepId}: ${pol.reason}`);
+      // 7. Custom legacy policy hook (if explicitly injected by caller/tests)
+      if (this._policyHook) {
+        const pol = this._policyHook(step, ctx, this._tier);
+        if (pol.decision === 'DENY') {
+          policyDenied = true;
+          problems.push(`Step ${step.stepId} denied by policy (${pol.reasonCode}): ${pol.reason}`);
+        } else if (pol.decision === 'REQUIRE_APPROVAL') {
+          requiresApproval = true;
+          approvalReasons.push(`${step.stepId}: ${pol.reason}`);
+        }
       }
     }
 
     // 8. Acyclic dependency graph (3-color DFS)
     if (this._hasCycle(plan.steps)) {
       problems.push('Plan contains a cyclic dependency between steps.');
+    }
+
+    // 9. Typed Policy Decision Point (G2-08): evaluates full matrix + plan preview thresholds + scope expansion
+    const cfg = loadConfig();
+    const pdpEval = cfg.policyEngine
+      ? this._pdp.evaluatePlan(plan, this._registry, {
+          organizationId: ctx.organizationId,
+          userId: ctx.userId,
+          userRoles: ctx.userRoles,
+          tier: this._tier,
+          permittedEntities: allowedEntities,
+          runId: policyOpts.runId ?? ctx.runId,
+          estimatedRunCostUsd: policyOpts.estimatedRunCostUsd,
+          scopeExpanded: policyOpts.scopeExpanded,
+          scopeExpansionReason: policyOpts.scopeExpansionReason
+        })
+      : {
+          decision: 'ALLOW' as const,
+          reasonCode: 'ALLOW_READ_LOW_RISK' as const,
+          reason: 'Policy engine disabled via POLICY_ENGINE=off.',
+          requiresApproval: false,
+          planPreview: {
+            required: false,
+            reasonCode: 'ALLOW_READ_LOW_RISK' as const,
+            reason: 'Policy engine disabled.',
+            stepCount: plan.steps.length,
+            distinctEntities: [],
+            metricsTouched: [],
+            estimatedDurationMs: plan.steps.length * 500,
+            estimatedCostUsd: 0,
+            whatChanges: [],
+            steps: []
+          },
+          stepDecisions: [],
+          deniedProblems: [],
+          authDenied: false
+        };
+
+    if (pdpEval.decision === 'DENY') {
+      // Preserve VALIDATION_ERROR precedence when step failed unknown tool / schema validation
+      if (problems.length === 0) {
+        if (pdpEval.authDenied) authFailure = true;
+        else policyDenied = true;
+        problems.push(...pdpEval.deniedProblems);
+      }
+    } else if (pdpEval.requiresApproval) {
+      requiresApproval = true;
+      if (!approvalReasons.includes(pdpEval.reason)) {
+        approvalReasons.push(pdpEval.reason);
+      }
+      for (const sd of pdpEval.stepDecisions) {
+        if (sd.decision === 'REQUIRE_APPROVAL') {
+          const msg = `${sd.record.stepId}: [${sd.reasonCode}] ${sd.reason}`;
+          if (!approvalReasons.includes(msg)) approvalReasons.push(msg);
+        }
+      }
     }
 
     if (problems.length > 0) {
@@ -228,7 +317,37 @@ export class PlanValidator {
       throw new PlanValidationError(code, problems);
     }
 
-    return { plan, requiresApproval, approvalReasons };
+    const decisionRecords = pdpEval.stepDecisions.map((s) => s.record);
+    if (
+      pdpEval.requiresApproval &&
+      !decisionRecords.some((r) => r.decision === 'REQUIRE_APPROVAL')
+    ) {
+      decisionRecords.push({
+        ruleId:
+          pdpEval.reasonCode === 'APPROVAL_SCOPE_EXPANSION'
+            ? 'POL-REPLAN-SCOPE-EXPANSION'
+            : 'POL-PLAN-PREVIEW-THRESHOLD',
+        ...(policyOpts.runId ?? ctx.runId ? { runId: policyOpts.runId ?? ctx.runId } : {}),
+        stepId: PLAN_PREVIEW_STEP_ID,
+        tool: PLAN_PREVIEW_TOOL,
+        decision: 'REQUIRE_APPROVAL',
+        reasonCode: pdpEval.reasonCode,
+        reason: pdpEval.reason,
+        orgWide: false,
+        requiresSeparateApprover: false,
+        environmentTier: this._tier,
+        ts: new Date().toISOString()
+      });
+    }
+
+    return {
+      plan,
+      requiresApproval,
+      approvalReasons,
+      planPreview: pdpEval.planPreview,
+      stepDecisions: pdpEval.stepDecisions,
+      policyDecisionRecords: decisionRecords
+    };
   }
 
   private _hasCycle(steps: PlanStep[]): boolean {
