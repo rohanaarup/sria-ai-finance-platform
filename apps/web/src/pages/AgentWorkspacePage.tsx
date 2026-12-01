@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Activity, ListTodo, PanelRightOpen } from 'lucide-react';
+import { Activity, ListTodo } from 'lucide-react';
 import type {
   AgentEvent,
   AgentRunView,
@@ -110,14 +110,20 @@ export const AgentWorkspacePage: React.FC<AgentWorkspacePageProps> = ({
   onOpenMemory,
   onOpenApprovals,
 }) => {
+  const [railCollapsed, setRailCollapsed] = useState(false);
   const [activityCollapsed, setActivityCollapsed] = useState(false);
   const [mobileRailOpen, setMobileRailOpen] = useState(false);
   const [mobileActivityOpen, setMobileActivityOpen] = useState(false);
   const [evidenceOpen, setEvidenceOpen] = useState(false);
 
-  const shellClass = activityCollapsed
-    ? 'sria-agent-shell sria-agent-shell--activity-collapsed'
-    : 'sria-agent-shell';
+  const shellClass =
+    railCollapsed && activityCollapsed
+      ? 'sria-agent-shell sria-agent-shell--both-collapsed'
+      : activityCollapsed
+        ? 'sria-agent-shell sria-agent-shell--activity-collapsed'
+        : railCollapsed
+          ? 'sria-agent-shell sria-agent-shell--rail-collapsed'
+          : 'sria-agent-shell';
 
   return (
     <div data-testid="agent-sria-workspace">
@@ -178,50 +184,23 @@ export const AgentWorkspacePage: React.FC<AgentWorkspacePageProps> = ({
       )}
 
       <div className={shellClass}>
-        <TaskRail
-          runs={runs}
-          activeRunId={activeRun?.runId ?? null}
-          pendingApprovalCount={pendingApprovalCount}
-          isDrawer={mobileRailOpen}
-          onCloseDrawer={mobileRailOpen ? () => setMobileRailOpen(false) : undefined}
-          onNewTask={onNewTask}
-          onSelectRun={onSelectRun}
-          onRenameTask={onRenameTask}
-          onSearchServer={onSearchServer}
-          onOpenMemory={onOpenMemory}
-          onOpenApprovals={onOpenApprovals}
-        />
+        {(!railCollapsed || mobileRailOpen) && (
+          <TaskRail
+            runs={runs}
+            activeRunId={activeRun?.runId ?? null}
+            pendingApprovalCount={pendingApprovalCount}
+            isDrawer={mobileRailOpen}
+            onCloseDrawer={mobileRailOpen ? () => setMobileRailOpen(false) : undefined}
+            onNewTask={onNewTask}
+            onSelectRun={onSelectRun}
+            onRenameTask={onRenameTask}
+            onSearchServer={onSearchServer}
+            onOpenMemory={onOpenMemory}
+            onOpenApprovals={onOpenApprovals}
+          />
+        )}
 
         <div style={{ position: 'relative', minWidth: 0 }}>
-          {activityCollapsed && (
-            <button
-              type="button"
-              data-testid="activity-expand-btn"
-              onClick={() => setActivityCollapsed(false)}
-              aria-label="Expand Agent Activity Panel"
-              style={{
-                position: 'absolute',
-                top: 14,
-                right: 16,
-                zIndex: 20,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 5,
-                padding: '5px 10px',
-                borderRadius: 7,
-                border: '1px solid var(--border-strong)',
-                background: 'var(--surface)',
-                color: 'var(--text-primary)',
-                fontSize: 12,
-                fontWeight: 650,
-                boxShadow: 'var(--shadow-xs)',
-              }}
-            >
-              <PanelRightOpen size={14} />
-              <span>Activity</span>
-            </button>
-          )}
-
           <ConversationCanvas
             run={activeRun}
             systemStatus={systemStatus}
@@ -233,6 +212,11 @@ export const AgentWorkspacePage: React.FC<AgentWorkspacePageProps> = ({
             comparisonData={comparisonData}
             comparisonMode={comparisonMode}
             feedbacks={feedbacks}
+            railCollapsed={railCollapsed}
+            activityCollapsed={activityCollapsed}
+            onToggleRail={() => setRailCollapsed((v) => !v)}
+            onToggleActivity={() => setActivityCollapsed((v) => !v)}
+            onNewTask={onNewTask}
             onSubmitPrompt={onSubmitPrompt}
             onFollowUp={onFollowUp}
             onSubmitClarification={onSubmitClarification}

@@ -267,3 +267,53 @@ export function computeVirtualWindow(
     totalHeightPx: totalItems * safeHeight,
   };
 }
+
+export type SriaBotMood = 'idle' | 'thinking' | 'acting' | 'awaiting' | 'verified' | 'error';
+
+export function deriveBotMood(
+  run?: Pick<AgentRunView, 'state' | 'completionQuality'> | null,
+  isLoading = false
+): SriaBotMood {
+  if (!run) {
+    return isLoading ? 'thinking' : 'idle';
+  }
+  switch (run.state) {
+    case 'COMPLETED':
+      return run.completionQuality === 'DECLINED' ? 'idle' : 'verified';
+    case 'FAILED':
+    case 'CANCELLED':
+      return 'error';
+    case 'AWAITING_APPROVAL':
+    case 'AWAITING_USER':
+    case 'PAUSED':
+      return 'awaiting';
+    case 'ACTING':
+    case 'OBSERVING':
+    case 'RESPONDING':
+      return 'acting';
+    case 'CREATED':
+    case 'UNDERSTANDING':
+    case 'PLANNING':
+    case 'REPLANNING':
+      return 'thinking';
+    default:
+      return isLoading ? 'thinking' : 'idle';
+  }
+}
+
+export function getBotMoodLabel(mood: SriaBotMood): string {
+  switch (mood) {
+    case 'thinking':
+      return 'Reasoning & planning...';
+    case 'acting':
+      return 'Querying SAP CAP tools...';
+    case 'awaiting':
+      return 'Paused for your input';
+    case 'verified':
+      return 'Verified results ready';
+    case 'error':
+      return 'Stopped safely';
+    default:
+      return 'Online · Ready to assist';
+  }
+}

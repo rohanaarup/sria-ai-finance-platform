@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { AlertCircle, X, ArrowRight, BarChart2 } from 'lucide-react';
+import { AlertCircle, X, ArrowRight, BarChart2, Bot, Layers } from 'lucide-react';
 import type { AgentEvent, AgentGoal, AgentRunView, DashboardSpec, ClarificationQuestion, PlanEditPatch } from '@sria/contracts';
-import { PromptComposer } from '../components/ai/PromptComposer';
 import { TemplateGallery, type DashboardTemplate } from '../components/ai/TemplateGallery';
+import { SriaBotAvatar } from '../components/brand/SriaBotAvatar';
 import { WorkflowProgressIndicator, type ProgressStep } from '../components/ai/WorkflowProgressIndicator';
 import { ClarificationModal } from '../components/ai/ClarificationModal';
 import { UnderstoodCard } from '../components/ai/UnderstoodCard';
@@ -21,6 +21,7 @@ import type {
 interface WorkspacePageProps {
   mode: 'studio' | 'canvas';
   onSwitchMode: (mode: 'studio' | 'canvas') => void;
+  onOpenAgentBot?: () => void;
   currentSpec: DashboardSpec;
   periodSeries: PeriodSeriesPoint[];
   buSlices: BusinessUnitSlice[];
@@ -80,6 +81,7 @@ interface WorkspacePageProps {
 export const WorkspacePage: React.FC<WorkspacePageProps> = ({
   mode,
   onSwitchMode,
+  onOpenAgentBot,
   currentSpec,
   periodSeries,
   buSlices,
@@ -134,6 +136,36 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
   const [shareUser, setShareUser] = useState('finance_manager');
   const [sharePerm, setSharePerm] = useState<'READ' | 'EDIT'>('READ');
 
+  const [studioEntity, setStudioEntity] = useState<'1000' | '2000' | 'compare'>('1000');
+  const [studioYear, setStudioYear] = useState<number>(2026);
+  const [studioPeriod, setStudioPeriod] = useState<'all' | '01' | '02'>('all');
+  const [studioMetrics, setStudioMetrics] = useState<string[]>([
+    'total revenue',
+    'total expenses',
+    'net profit',
+    'profit margin',
+  ]);
+
+  const toggleStudioMetric = (label: string) => {
+    setStudioMetrics((prev) => {
+      if (prev.includes(label)) {
+        return prev.length > 1 ? prev.filter((m) => m !== label) : prev;
+      }
+      return [...prev, label];
+    });
+  };
+
+  const handleBuildGuidedReport = () => {
+    const metricClause = studioMetrics.join(', ');
+    const entityClause =
+      studioEntity === 'compare'
+        ? 'comparing company 1000 vs company 2000'
+        : `for company ${studioEntity}`;
+    const periodClause = studioPeriod === 'all' ? '' : ` period ${studioPeriod}`;
+    const prompt = `Show ${metricClause} ${entityClause} in FY ${studioYear}${periodClause}`;
+    onPromptSubmit(prompt, { compareEntities: studioEntity === 'compare' });
+  };
+
   useEffect(() => {
     setTitleInput(currentSpec.title);
   }, [currentSpec.title, renameDialogOpen]);
@@ -146,29 +178,176 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
   return (
     <>
       {mode === 'studio' ? (
-        <div className="studio-container animate-fade-in">
-          <div className="studio-hero">
-            <div>
-              <h1 style={{ margin: 0, fontSize: 25, fontWeight: 800, letterSpacing: '-0.025em', color: 'var(--text-primary)' }}>
-                Create a Financial Dashboard
-              </h1>
-              <p style={{ margin: '5px 0 0 0', fontSize: 13.5, color: 'var(--text-secondary)', maxWidth: '58ch' }}>
-                Ask a plain-English question or pick a verified template below. Calculations run deterministically on SAP CAP.
-              </p>
+        <div className="studio-container animate-fade-in" data-testid="template-studio-page">
+          {/* Animated SRIA Bot Attribution Banner — Clear Distinction from Conversational Agent Mode */}
+          <div className="sria-studio-attribution">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <SriaBotAvatar mood={isLoading ? 'acting' : 'verified'} size="md" showBadge />
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 13.5, fontWeight: 750, color: 'var(--text-primary)' }}>
+                    Template Studio
+                  </span>
+                  <span
+                    style={{
+                      fontSize: 10.5,
+                      fontWeight: 750,
+                      padding: '2px 8px',
+                      borderRadius: 999,
+                      background: 'var(--accent)',
+                      color: 'var(--accent-contrast)',
+                    }}
+                  >
+                    Compiled by AGENT SRIA Bot
+                  </span>
+                </div>
+                <p style={{ margin: '3px 0 0 0', fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                  Structured KPI &amp; template builder — zero prompting required. Want open-ended Q&amp;A, variance
+                  investigations, or multi-step approvals?
+                </p>
+              </div>
             </div>
 
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => onSwitchMode('canvas')}
-              icon={<BarChart2 size={14} />}
-            >
-              <span>View Active Dashboard</span>
-              <ArrowRight size={13} />
-            </Button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              {onOpenAgentBot && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={onOpenAgentBot}
+                  icon={<Bot size={14} />}
+                >
+                  <span>Open AGENT SRIA Bot Chat</span>
+                </Button>
+              )}
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => onSwitchMode('canvas')}
+                icon={<BarChart2 size={14} />}
+              >
+                <span>View Active Dashboard</span>
+                <ArrowRight size={13} />
+              </Button>
+            </div>
           </div>
 
-          <PromptComposer onSubmit={onPromptSubmit} isLoading={isLoading} />
+          {/* Guided Parameter & Metric Configurator (No Duplicate Freeform Chat Box) */}
+          <section className="sria-studio-builder" aria-label="Guided Dashboard Configuration">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Layers size={16} style={{ color: 'var(--accent)' }} />
+                <h1 style={{ margin: 0, fontSize: 18, fontWeight: 750, color: 'var(--text-primary)' }}>
+                  Guided SAP Report Scope &amp; Metric Picker
+                </h1>
+              </div>
+              <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                Select company, year &amp; metrics — AGENT SRIA Bot builds the verified canvas.
+              </span>
+            </div>
+
+            <div className="sria-studio-builder__controls">
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, fontWeight: 650, color: 'var(--text-primary)' }}>
+                Company Scope
+                <select
+                  aria-label="Template Studio Company Scope"
+                  value={studioEntity}
+                  onChange={(e) => setStudioEntity(e.target.value as '1000' | '2000' | 'compare')}
+                  style={{
+                    minHeight: 36,
+                    padding: '6px 10px',
+                    borderRadius: 8,
+                    border: '1px solid var(--border-strong)',
+                    background: 'var(--surface-subtle)',
+                    color: 'var(--text-primary)',
+                    fontSize: 13,
+                  }}
+                >
+                  <option value="1000">Company 1000 (North America)</option>
+                  <option value="2000">Company 2000 (EMEA)</option>
+                  <option value="compare">Compare 1000 vs 2000</option>
+                </select>
+              </label>
+
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, fontWeight: 650, color: 'var(--text-primary)' }}>
+                Fiscal Year
+                <select
+                  aria-label="Template Studio Fiscal Year"
+                  value={studioYear}
+                  onChange={(e) => setStudioYear(Number(e.target.value))}
+                  style={{
+                    minHeight: 36,
+                    padding: '6px 10px',
+                    borderRadius: 8,
+                    border: '1px solid var(--border-strong)',
+                    background: 'var(--surface-subtle)',
+                    color: 'var(--text-primary)',
+                    fontSize: 13,
+                  }}
+                >
+                  <option value={2026}>FY 2026 (Current)</option>
+                  <option value={2025}>FY 2025</option>
+                </select>
+              </label>
+
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, fontWeight: 650, color: 'var(--text-primary)' }}>
+                Period Window
+                <select
+                  aria-label="Template Studio Period Window"
+                  value={studioPeriod}
+                  onChange={(e) => setStudioPeriod(e.target.value as 'all' | '01' | '02')}
+                  style={{
+                    minHeight: 36,
+                    padding: '6px 10px',
+                    borderRadius: 8,
+                    border: '1px solid var(--border-strong)',
+                    background: 'var(--surface-subtle)',
+                    color: 'var(--text-primary)',
+                    fontSize: 13,
+                  }}
+                >
+                  <option value="all">Full Fiscal Year</option>
+                  <option value="01">Period 01</option>
+                  <option value="02">Period 02</option>
+                </select>
+              </label>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, paddingTop: 4 }}>
+              <div className="sria-studio-metric-pills" role="group" aria-label="Select governed metrics">
+                {[
+                  { key: 'total revenue', label: 'Total Revenue' },
+                  { key: 'total expenses', label: 'Total Expenses' },
+                  { key: 'net profit', label: 'Net Profit' },
+                  { key: 'profit margin', label: 'Profit Margin' },
+                ].map((m) => {
+                  const selected = studioMetrics.includes(m.key);
+                  return (
+                    <button
+                      key={m.key}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => toggleStudioMetric(m.key)}
+                      className={`sria-studio-metric-pill ${selected ? 'sria-studio-metric-pill--active' : ''}`}
+                    >
+                      {m.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                data-testid="studio-build-report-btn"
+                disabled={isLoading}
+                onClick={handleBuildGuidedReport}
+                className="sria-btn-hero-primary"
+              >
+                <SriaBotAvatar mood={isLoading ? 'acting' : 'idle'} size="sm" />
+                <span>{isLoading ? 'SRIA Bot Building...' : 'Build Report with SRIA Bot'}</span>
+                <ArrowRight size={14} />
+              </button>
+            </div>
+          </section>
 
           {(currentStep || agentRun || agentEvents.length > 0) && (
             <WorkflowProgressIndicator

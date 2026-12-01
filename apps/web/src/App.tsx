@@ -5,6 +5,7 @@ import { CommandPalette } from './components/ui/CommandPalette';
 import { MetricCatalog } from './components/semantic/MetricCatalog';
 import { MemoryPanel } from './components/memory/MemoryPanel';
 import { ApprovalInbox } from './components/agent/ApprovalInbox';
+import { HomeOverviewPage } from './pages/HomeOverviewPage';
 import { AgentWorkspacePage } from './pages/AgentWorkspacePage';
 import { WorkspacePage } from './pages/WorkspacePage';
 import { MyDashboardsPage } from './pages/MyDashboardsPage';
@@ -64,7 +65,30 @@ export default function App() {
         isSynthetic: ws.currentSpec.dataProvenance.isSynthetic,
       }}
     >
-      {ws.currentView === 'agent' ? (
+      {ws.currentView === 'overview' ? (
+        <HomeOverviewPage
+          systemStatus={ws.systemStatus}
+          recentRunCount={ws.agentRuns.length}
+          savedDashboardCount={ws.savedDashboards.length}
+          pendingApprovalCount={ws.pendingApprovalCount}
+          onOpenAgentBot={() => ws.setCurrentView('agent')}
+          onOpenTemplateStudio={() => ws.setCurrentView('studio')}
+          onOpenActiveCanvas={() => ws.setCurrentView('canvas')}
+          onOpenDashboards={() => ws.setCurrentView('dashboards')}
+          onOpenApprovals={() => {
+            void ws.refreshApprovals();
+            setApprovalsOpen(true);
+          }}
+          onOpenMemory={() => {
+            void ws.refreshMemorySnapshot();
+            setMemoryOpen(true);
+          }}
+          onLaunchStarterPrompt={(prompt) => {
+            ws.setCurrentView('agent');
+            void ws.handlePromptSubmit(prompt);
+          }}
+        />
+      ) : ws.currentView === 'agent' ? (
         <AgentWorkspacePage
           runs={ws.agentRuns}
           activeRun={ws.agentRun}
@@ -125,6 +149,7 @@ export default function App() {
         <WorkspacePage
           mode={ws.currentView === 'canvas' ? 'canvas' : 'studio'}
           onSwitchMode={(m) => ws.setCurrentView(m)}
+          onOpenAgentBot={() => ws.setCurrentView('agent')}
           currentSpec={ws.currentSpec}
           periodSeries={ws.periodSeries}
           buSlices={ws.buSlices}

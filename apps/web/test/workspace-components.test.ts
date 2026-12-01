@@ -11,9 +11,11 @@ import {
   allowedVisibilityLevels,
   canSelectVisibility,
   computeVirtualWindow,
+  deriveBotMood,
   deriveHonestRunBanner,
   extractEvidenceSummary,
   filterAndGroupRuns,
+  getBotMoodLabel,
   getRunDisplayTitle,
 } from '../src/components/agent/workspace-format.ts';
 
@@ -140,6 +142,18 @@ describe('G2-09 Workspace Formatting, Honest Banners, Visibility & Virtualizatio
 
     const summary = extractEvidenceSummary(makeRun('r1', 'COMPLETED', { finalAnswer: 'Done' }));
     assert.equal(summary.groundingVerified, true);
+  });
+
+  it('derives animated SRIA bot mood and status copy cleanly across orchestration states', () => {
+    assert.equal(deriveBotMood(null, false), 'idle');
+    assert.equal(deriveBotMood(null, true), 'thinking');
+    assert.equal(deriveBotMood(makeRun('p', 'PLANNING')), 'thinking');
+    assert.equal(deriveBotMood(makeRun('a', 'ACTING')), 'acting');
+    assert.equal(deriveBotMood(makeRun('w', 'AWAITING_APPROVAL')), 'awaiting');
+    assert.equal(deriveBotMood(makeRun('c', 'COMPLETED')), 'verified');
+    assert.equal(deriveBotMood(makeRun('d', 'COMPLETED', { completionQuality: 'DECLINED' })), 'idle');
+    assert.equal(deriveBotMood(makeRun('x', 'FAILED')), 'error');
+    assert.match(getBotMoodLabel('verified'), /Verified/);
   });
 });
 

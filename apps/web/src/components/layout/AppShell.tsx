@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
-  Sparkles,
+  Bot,
+  Home,
   BarChart2,
   LayoutGrid,
   Clock,
@@ -19,6 +20,7 @@ import {
   Sun,
   Moon,
   Search,
+  Layers,
   BookMarked,
   Brain,
 } from 'lucide-react';
@@ -32,7 +34,7 @@ import type { SystemHealthStatus } from '../../services/api-client';
 import { DemoModeBanner } from './DemoModeBanner';
 import type { ThemeMode } from '../../hooks/useTheme';
 
-export type AppNavView = 'agent' | 'studio' | 'canvas' | 'dashboards';
+export type AppNavView = 'overview' | 'agent' | 'studio' | 'canvas' | 'dashboards';
 
 export interface NavDashboardItem {
   id: string;
@@ -172,28 +174,42 @@ export const AppShell: React.FC<AppShellProps> = ({
             {!collapsed && <div className="sidebar__section-label">Workspace</div>}
             <button
               type="button"
+              data-testid="nav-overview"
+              onClick={() => handleNav('overview')}
+              className={clsx(
+                'sidebar__item',
+                currentView === 'overview' && 'sidebar__item--active'
+              )}
+              title="Home Overview"
+            >
+              <Home size={16} className="sidebar__item-icon" />
+              {!collapsed && <span className="sidebar__item-label">Overview</span>}
+            </button>
+            <button
+              type="button"
               data-testid="nav-agent-workspace"
               onClick={() => handleNav('agent')}
               className={clsx(
                 'sidebar__item',
                 currentView === 'agent' && 'sidebar__item--active'
               )}
-              title="AGENT SRIA Workspace"
+              title="AGENT SRIA Bot Workspace"
             >
-              <Sparkles size={16} className="sidebar__item-icon" />
-              {!collapsed && <span className="sidebar__item-label">AGENT SRIA</span>}
+              <Bot size={16} className="sidebar__item-icon" />
+              {!collapsed && <span className="sidebar__item-label">AGENT SRIA Bot</span>}
             </button>
             <button
               type="button"
+              data-testid="nav-template-studio"
               onClick={() => handleNav('studio')}
               className={clsx(
                 'sidebar__item',
                 currentView === 'studio' && 'sidebar__item--active'
               )}
-              title="Quick Studio"
+              title="Template Studio — Guided Reports by SRIA Bot"
             >
-              <Search size={16} className="sidebar__item-icon" />
-              {!collapsed && <span className="sidebar__item-label">Quick Studio</span>}
+              <Layers size={16} className="sidebar__item-icon" />
+              {!collapsed && <span className="sidebar__item-label">Template Studio</span>}
             </button>
             <button
               type="button"
@@ -442,10 +458,12 @@ export const AppShell: React.FC<AppShellProps> = ({
               </span>
               <ChevronRight size={13} />
               <span className="topbar__crumb-current">
-                {currentView === 'agent'
-                  ? 'AGENT SRIA Workspace'
+                {currentView === 'overview'
+                  ? 'Overview & Modules'
+                  : currentView === 'agent'
+                  ? 'AGENT SRIA Bot'
                   : currentView === 'studio'
-                  ? 'Quick Dashboard Studio'
+                  ? 'Template Studio'
                   : currentView === 'dashboards'
                   ? 'My Dashboards'
                   : activeTitle || 'Active Dashboard'}

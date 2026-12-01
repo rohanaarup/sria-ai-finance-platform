@@ -1,8 +1,399 @@
-/* ─── AGENT SRIA Three-Pane Workspace Layout (G2-09, §15 Experience) ────────── */
+/* ─── Animated SRIA Agentic Bot (Light & Dark Warm Sunflower Theme) ───────── */
+
+@keyframes sriaBotFloat {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-4px); }
+}
+
+@keyframes sriaBotOrbit {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes sriaBotHalo {
+  0%, 100% { transform: scale(0.95); opacity: 0.42; }
+  50% { transform: scale(1.08); opacity: 0.78; }
+}
+
+@keyframes sriaBotBlink {
+  0%, 90%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.15); }
+}
+
+@keyframes sriaBotBeacon {
+  0%, 100% { opacity: 0.65; }
+  50% { opacity: 1; }
+}
+
+.sria-bot {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.sria-bot--hero {
+  animation: sriaBotFloat 4.2s ease-in-out infinite;
+}
+
+.sria-bot__halo {
+  position: absolute;
+  inset: -4px;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(245, 183, 0, 0.34) 0%, rgba(176, 70, 3, 0.04) 70%, transparent 100%);
+  animation: sriaBotHalo 3.2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.sria-bot--verified .sria-bot__halo {
+  background: radial-gradient(circle, rgba(21, 128, 61, 0.32) 0%, transparent 72%);
+}
+
+.sria-bot--awaiting .sria-bot__halo {
+  background: radial-gradient(circle, rgba(245, 183, 0, 0.5) 0%, transparent 72%);
+}
+
+.sria-bot__orbit {
+  position: absolute;
+  inset: -3px;
+  border-radius: 999px;
+  border: 1.5px dashed rgba(245, 183, 0, 0.48);
+  animation: sriaBotOrbit 18s linear infinite;
+  pointer-events: none;
+}
+
+.sria-bot--thinking .sria-bot__orbit,
+.sria-bot--acting .sria-bot__orbit {
+  border-style: solid;
+  border-color: transparent #F5B700 transparent rgba(176, 70, 3, 0.75);
+  animation-duration: 2.2s;
+}
+
+.sria-bot--verified .sria-bot__orbit {
+  border-color: rgba(21, 128, 61, 0.55);
+  border-style: solid;
+  animation-duration: 24s;
+}
+
+.sria-bot__svg {
+  position: relative;
+  z-index: 1;
+  filter: drop-shadow(0 4px 10px rgba(30, 25, 18, 0.22));
+}
+
+.sria-bot__eye {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sriaBotBlink 4.6s ease-in-out infinite;
+}
+
+.sria-bot__beacon {
+  animation: sriaBotBeacon 1.8s ease-in-out infinite;
+}
+
+.sria-bot--thinking .sria-bot__beacon,
+.sria-bot--acting .sria-bot__beacon {
+  animation-duration: 0.65s;
+}
+
+.sria-bot__status-dot {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  border: 2px solid var(--surface);
+  z-index: 2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sria-bot--hero,
+  .sria-bot__halo,
+  .sria-bot__orbit,
+  .sria-bot__eye,
+  .sria-bot__beacon {
+    animation: none !important;
+  }
+}
+
+/* ─── Guided Home Overview & Module Switchboard ──────────────────────────── */
+
+.sria-home-page {
+  max-width: 1160px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 26px 28px 56px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.sria-home-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(260px, 1fr);
+  gap: 20px;
+  background: linear-gradient(135deg, var(--surface) 0%, var(--surface-subtle) 100%);
+  border: 1px solid var(--border-strong);
+  border-radius: 16px;
+  padding: 24px 26px;
+  box-shadow: var(--shadow-sm);
+}
+
+.sria-home-hero__left {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.sria-home-hero__bot-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+}
+
+.sria-home-hero__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.sria-btn-hero-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 18px;
+  border-radius: 10px;
+  border: none;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: var(--shadow-xs);
+  transition: background 0.15s ease, transform 0.12s ease;
+}
+
+.sria-btn-hero-primary:hover {
+  background: var(--accent-hover);
+  transform: translateY(-1px);
+}
+
+.sria-btn-hero-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 15px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.sria-btn-hero-secondary:hover {
+  border-color: var(--accent);
+  background: var(--surface-subtle);
+}
+
+.sria-home-steps {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sria-home-steps__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.sria-home-steps__list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.sria-home-steps__list li strong {
+  display: block;
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.sria-step-num {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--accent-subtle);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.sria-module-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.sria-module-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: var(--shadow-xs);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.sria-module-card:hover {
+  border-color: var(--accent-border);
+  box-shadow: var(--shadow-sm);
+}
+
+.sria-module-card--featured {
+  border-color: var(--accent-border);
+  background: linear-gradient(155deg, var(--surface) 0%, var(--accent-subtle) 100%);
+}
+
+.sria-module-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sria-module-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--accent-subtle);
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sria-module-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--accent-subtle);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+}
+
+.sria-module-pill--neutral {
+  background: var(--surface-subtle);
+  border-color: var(--border);
+  color: var(--text-secondary);
+}
+
+.sria-module-card h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 750;
+  color: var(--text-primary);
+}
+
+.sria-module-card p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  flex: 1;
+}
+
+.sria-module-card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.sria-module-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 4px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--accent);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sria-module-link:hover {
+  background: var(--accent-subtle);
+  border-color: var(--accent);
+}
+
+.sria-home-examples {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 18px 20px;
+}
+
+.sria-home-examples__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.sria-example-card {
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.sria-example-card:hover {
+  border-color: var(--accent);
+  background: var(--surface);
+}
+
+/* ─── AGENT SRIA Conversational Bot Workspace (Three-Pane Layout) ──────────── */
 
 .sria-agent-shell {
   display: grid;
-  grid-template-columns: 278px minmax(0, 1fr) 368px;
+  grid-template-columns: 244px minmax(0, 1fr) 334px;
   gap: 0;
   min-height: calc(100vh - var(--topbar-height));
   width: 100%;
@@ -10,11 +401,11 @@
 }
 
 .sria-agent-shell--activity-collapsed {
-  grid-template-columns: 278px minmax(0, 1fr);
+  grid-template-columns: 244px minmax(0, 1fr);
 }
 
 .sria-agent-shell--rail-collapsed {
-  grid-template-columns: minmax(0, 1fr) 368px;
+  grid-template-columns: minmax(0, 1fr) 334px;
 }
 
 .sria-agent-shell--both-collapsed {
@@ -35,11 +426,11 @@
 }
 
 .sria-task-rail__header {
-  padding: 14px 14px 10px 14px;
+  padding: 12px 12px 10px 12px;
   border-bottom: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 9px;
 }
 
 .sria-task-rail__list {
@@ -63,7 +454,7 @@
 .sria-task-card {
   width: 100%;
   text-align: left;
-  padding: 10px 11px;
+  padding: 9px 10px;
   border-radius: 9px;
   border: 1px solid var(--border);
   background: var(--surface);
@@ -85,31 +476,114 @@
   box-shadow: var(--shadow-xs);
 }
 
-/* ── Center Conversation & Results Canvas ─────────────────────────────────── */
+/* ── Center Conversational Bot Canvas ────────────────────────────────────── */
 
 .sria-conv-canvas {
   min-width: 0;
-  padding: 20px 26px 48px 26px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  min-height: calc(100vh - var(--topbar-height));
+  background: radial-gradient(circle at top center, rgba(245, 183, 0, 0.06) 0%, transparent 55%), var(--bg);
+}
+
+.sria-bot-stage-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 22px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.sria-conv-canvas__scroll {
+  flex: 1;
+  padding: 20px 26px 20px 26px;
+  display: flex;
+  flex-direction: column;
 }
 
 .sria-conv-canvas__inner {
-  max-width: 960px;
+  max-width: 860px;
   width: 100%;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
   gap: 16px;
+  flex: 1;
 }
 
-.sria-agent-hero {
-  background: linear-gradient(135deg, var(--surface) 0%, var(--surface-subtle) 100%);
+.sria-bot-welcome {
+  margin: auto 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 16px;
+  padding: 22px 12px;
+}
+
+.sria-capability-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  text-align: left;
+  margin-top: 6px;
+}
+
+.sria-capability-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 13px 15px;
+  border-radius: 12px;
   border: 1px solid var(--border-strong);
-  border-radius: 14px;
-  padding: 24px 26px;
-  box-shadow: var(--shadow-sm);
+  background: var(--surface);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  box-shadow: var(--shadow-xs);
+  transition: border-color 0.15s ease, transform 0.12s ease, background 0.15s ease;
+}
+
+.sria-capability-card:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--surface-subtle);
+  transform: translateY(-1px);
+}
+
+.sria-capability-card__tag {
+  font-size: 10.5px;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.sria-chat-user-bubble {
+  align-self: flex-end;
+  max-width: min(76%, 620px);
+  padding: 11px 16px;
+  border-radius: 16px 16px 4px 16px;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-size: 13.5px;
+  font-weight: 550;
+  line-height: 1.45;
+  box-shadow: var(--shadow-xs);
+}
+
+.sria-chat-bot-turn {
+  display: flex;
+  align-items: flex-start;
+  gap: 13px;
+}
+
+.sria-chat-bot-turn__body {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -124,6 +598,147 @@
   gap: 12px;
   flex-wrap: wrap;
   font-size: 12.5px;
+}
+
+.sria-bot-dock {
+  position: sticky;
+  bottom: 0;
+  z-index: 30;
+  padding: 12px 26px 16px 26px;
+  background: linear-gradient(to top, var(--bg) 78%, rgba(250, 245, 232, 0) 100%);
+}
+
+[data-theme='dark'] .sria-bot-dock {
+  background: linear-gradient(to top, var(--bg) 78%, rgba(18, 15, 11, 0) 100%);
+}
+
+.sria-bot-dock__form {
+  max-width: 860px;
+  margin: 0 auto;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 16px;
+  padding: 10px 12px;
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sria-bot-dock__form:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(176, 70, 3, 0.14), var(--shadow-md);
+}
+
+.sria-bot-dock__row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.sria-bot-dock__input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 13.5px;
+  line-height: 1.45;
+  padding: 4px 6px;
+  min-height: 24px;
+  max-height: 120px;
+}
+
+.sria-bot-dock__input::placeholder {
+  color: var(--text-tertiary);
+}
+
+.sria-bot-dock__send {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: none;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.sria-bot-dock__send:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.sria-bot-dock__chips {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: var(--text-secondary);
+  padding: 0 4px;
+}
+
+/* ── Distinct Template Studio Builder Styles ─────────────────────────────── */
+
+.sria-studio-attribution {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: linear-gradient(125deg, var(--surface) 0%, var(--accent-subtle) 100%);
+  border: 1px solid var(--accent-border);
+}
+
+.sria-studio-builder {
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  padding: 18px 20px;
+  box-shadow: var(--shadow-xs);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sria-studio-builder__controls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.sria-studio-metric-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sria-studio-metric-pill {
+  min-height: 32px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sria-studio-metric-pill--active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
 }
 
 /* ── Right Agent Activity Panel ───────────────────────────────────────────── */
@@ -156,7 +771,7 @@
   gap: 12px;
 }
 
-/* ── Mobile / Tablet Responsive Drawers (<= 1180px & <= 768px) ────────────── */
+/* ── Mobile / Tablet Responsive Drawers (<= 1180px & <= 820px) ────────────── */
 
 .sria-mobile-strip {
   display: none;
@@ -169,7 +784,7 @@
 @media (max-width: 1180px) {
   .sria-agent-shell,
   .sria-agent-shell--activity-collapsed {
-    grid-template-columns: 256px minmax(0, 1fr);
+    grid-template-columns: 236px minmax(0, 1fr);
   }
 
   .sria-agent-shell--rail-collapsed,
@@ -214,6 +829,15 @@
   }
 }
 
+@media (max-width: 960px) {
+  .sria-home-hero,
+  .sria-module-grid,
+  .sria-home-examples__grid,
+  .sria-studio-builder__controls {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 820px) {
   .sria-agent-shell,
   .sria-agent-shell--activity-collapsed,
@@ -237,12 +861,28 @@
     box-shadow: var(--shadow-lg);
   }
 
-  .sria-conv-canvas {
-    padding: 14px 12px 36px 12px;
+  .sria-home-page {
+    padding: 16px 12px 36px 12px;
   }
 
-  .sria-agent-hero {
-    padding: 16px;
+  .sria-home-hero__bot-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .sria-conv-canvas__scroll {
+    padding: 14px 12px 14px 12px;
+  }
+
+  .sria-bot-dock {
+    padding: 10px 12px 12px 12px;
+  }
+
+  .sria-capability-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .sria-chat-bot-turn {
+    flex-direction: column;
   }
 }
-

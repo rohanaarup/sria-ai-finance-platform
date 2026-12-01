@@ -140,7 +140,9 @@ export function useFinanceWorkspace() {
     (window.location.search.includes('workspace=legacy') ||
       window.localStorage?.getItem('sria_workspace_mode') === 'legacy')
       ? 'studio'
-      : 'agent';
+      : typeof window !== 'undefined' && window.location.search.includes('view=agent')
+        ? 'agent'
+        : 'overview';
   const [currentView, setCurrentView] = useState<AppNavView>(initialView);
   const [currentSpec, setCurrentSpec] = useState<DashboardSpec>(INITIAL_SPEC);
   const [periodSeries, setPeriodSeries] = useState<PeriodSeriesPoint[]>([]);
