@@ -1,0 +1,60 @@
+name: G2-10 §16 Evaluation & Nightly Gate
+
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+  schedule:
+    # Nightly live/replay evaluation at 02:00 UTC
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+    inputs:
+      live_eval:
+        description: 'Run live LLM evaluation when API credentials are configured'
+        required: false
+        default: 'false'
+
+jobs:
+  replay-eval-gate:
+    name: Ratcheting §16 Eval Replay Gate (D1–D10)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+          cache: 'npm'
+      - run: npm ci
+      - run: npm run build --workspace=packages/contracts
+      - name: Run §16 Evaluation Suite D1–D10
+        run: node --experimental-strip-types --test --test-concurrency=1 tests/eval/suite-d1-d10.test.ts
+      - name: Run HTTP Cross-Tenant & Approval Bypass Probes
+        run: node --experimental-strip-types --test tests/security/http/tenant-rbac-probes.test.ts
+      - name: Run Fault-Injection & Concurrent Pilot Load Tests
+        run: node --experimental-strip-types --test --test-concurrency=1 tests/reliability/fault-injection.test.ts tests/reliability/load.test.ts
+
+  nightly-live-eval:
+    name: Nightly Live-Model Evaluation (Aux Judge + Replay)
+    if: github.event_name == 'schedule' || github.event.inputs.live_eval == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+          cache: 'npm'
+      - run: npm ci
+      - run: npm run build --workspace=packages/contracts
+      - name: Evaluate §16 datasets with configured provider (falls back safely to mock if secret absent)
+        env:
+          EVAL_GATE_MODE: enforce
+        run: |
+          node --experimental-strip-types --test tests/eval/suite-d1-d10.test.ts
+          node scripts/security-sbom.mjs --audit
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nightly-sbom-and-eval
+          path: reports/sbom.cdx.json
+          retention-days: 30
+

@@ -9,6 +9,7 @@ import { HomeOverviewPage } from './pages/HomeOverviewPage';
 import { AgentWorkspacePage } from './pages/AgentWorkspacePage';
 import { WorkspacePage } from './pages/WorkspacePage';
 import { MyDashboardsPage } from './pages/MyDashboardsPage';
+import { QualityPage } from './pages/admin/QualityPage';
 import { useFinanceWorkspace } from './hooks/useFinanceWorkspace';
 import { useTheme } from './hooks/useTheme';
 
@@ -54,6 +55,7 @@ export default function App() {
         setApprovalsOpen(true);
       }}
       pendingApprovalCount={ws.pendingApprovalCount}
+      isAdmin={ws.viewerContext.maxVisibility === 'admin'}
       viewerUserId={ws.viewerContext.userId}
       viewerOrg={ws.viewerContext.organizationId}
       theme={theme}
@@ -144,6 +146,11 @@ export default function App() {
           onShare={ws.handleShareDashboard}
           onDelete={ws.handleDeleteDashboard}
           onCreateNew={() => ws.setCurrentView('studio')}
+        />
+      ) : ws.currentView === 'quality' ? (
+        <QualityPage
+          maxVisibility={ws.viewerContext.maxVisibility}
+          organizationId={ws.viewerContext.organizationId}
         />
       ) : (
         <WorkspacePage

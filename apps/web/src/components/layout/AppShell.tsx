@@ -23,6 +23,7 @@ import {
   Layers,
   BookMarked,
   Brain,
+  Activity,
 } from 'lucide-react';
 import { clsx } from 'clsx';
 import { SriaLogo } from '../brand/SriaLogo';
@@ -34,7 +35,7 @@ import type { SystemHealthStatus } from '../../services/api-client';
 import { DemoModeBanner } from './DemoModeBanner';
 import type { ThemeMode } from '../../hooks/useTheme';
 
-export type AppNavView = 'overview' | 'agent' | 'studio' | 'canvas' | 'dashboards';
+export type AppNavView = 'overview' | 'agent' | 'studio' | 'canvas' | 'dashboards' | 'quality';
 
 export interface NavDashboardItem {
   id: string;
@@ -58,6 +59,7 @@ interface AppShellProps {
   onOpenMemoryPanel?: () => void;
   onOpenApprovals?: () => void;
   pendingApprovalCount?: number;
+  isAdmin?: boolean;
   viewerUserId?: string;
   viewerOrg?: string;
   theme: ThemeMode;
@@ -86,6 +88,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   onOpenMemoryPanel,
   onOpenApprovals,
   pendingApprovalCount = 0,
+  isAdmin = false,
   viewerUserId = 'finance_analyst',
   viewerOrg = 'ORG_ACME_PILOT',
   theme,
@@ -374,6 +377,21 @@ export const AppShell: React.FC<AppShellProps> = ({
                 )}
               </button>
             )}
+            {isAdmin && (
+              <button
+                type="button"
+                data-testid="nav-admin-quality"
+                onClick={() => handleNav('quality')}
+                className={clsx(
+                  'sidebar__item',
+                  currentView === 'quality' && 'sidebar__item--active'
+                )}
+                title="Quality & Telemetry (Admin)"
+              >
+                <Activity size={16} className="sidebar__item-icon" />
+                {!collapsed && <span className="sidebar__item-label">Quality &amp; Telemetry</span>}
+              </button>
+            )}
             <a
               href="/ARCHITECTURE-AND-FLOW-GUIDE.html"
               target="_blank"
@@ -466,6 +484,8 @@ export const AppShell: React.FC<AppShellProps> = ({
                   ? 'Template Studio'
                   : currentView === 'dashboards'
                   ? 'My Dashboards'
+                  : currentView === 'quality'
+                  ? 'Quality & Telemetry (§16)'
                   : activeTitle || 'Active Dashboard'}
               </span>
             </div>

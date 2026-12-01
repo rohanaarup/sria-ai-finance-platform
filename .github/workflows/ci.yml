@@ -37,6 +37,17 @@ jobs:
       - name: Run every test suite (workspaces + root tests/)
         run: npm run test
 
+      - name: Security secret scan, npm audit & CycloneDX SBOM
+        run: node scripts/security-sbom.mjs --audit
+
+      - name: Upload CycloneDX SBOM artifact
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sbom-cyclonedx-1.5-node${{ matrix.node-version }}
+          path: reports/sbom.cdx.json
+          retention-days: 30
+
       - name: Production builds
         run: npm run build
 

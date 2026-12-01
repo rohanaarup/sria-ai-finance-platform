@@ -18,6 +18,8 @@ export interface MeterOptions {
   priceOutPerMTok: number;
   maxTokensPerRun: number;
   maxTokensPerTenantDay: number;
+  maxCostUsdPerRun?: number;
+  maxCostUsdPerTenantDay?: number;
   /** where records go besides memory (for example the ModelCalls table) */
   sink?: (r: UsageRecord) => Promise<void> | void;
   now?: () => Date;
@@ -31,6 +33,8 @@ export class UsageMeter {
   readonly records: UsageRecord[] = [];
   private readonly perRun = new Map<string, number>();
   private readonly perTenantDay = new Map<string, number>();
+  private readonly perRunCost = new Map<string, number>();
+  private readonly perTenantDayCost = new Map<string, number>();
 
   constructor(options: MeterOptions) { this.o = options; }
 
@@ -46,6 +50,18 @@ export class UsageMeter {
     if (day + expectedTokens > this.o.maxTokensPerTenantDay) {
       throw new LLMError('BUDGET_EXCEEDED', `The daily token budget for this organisation (${this.o.maxTokensPerTenantDay}) is used up.`);
     }
+    if (runId && this.o.maxCostUsdPerRun !== undefined) {
+      const rCost = this.perRunCost.get(runId) ?? 0;
+      if (rCost >= this.o.maxCostUsdPerRun) {
+        throw new LLMError('BUDGET_EXCEEDED', `Per-run cost cap ($${this.o.maxCostUsdPerRun.toFixed(2)}) reached.`);
+      }
+    }
+    if (this.o.maxCostUsdPerTenantDay !== undefined) {
+      const dCost = this.perTenantDayCost.get(`${tenant}|${this.day()}`) ?? 0;
+      if (dCost >= this.o.maxCostUsdPerTenantDay) {
+        throw new LLMError('BUDGET_EXCEEDED', `Daily tenant cost cap ($${this.o.maxCostUsdPerTenantDay.toFixed(2)}) reached.`);
+      }
+    }
   }
 
   /** Record a finished request (successful or not) and charge its tokens to the budgets. */
@@ -55,9 +71,13 @@ export class UsageMeter {
       costEstimateUsd: estimateCostUsd(r.inputTokens, r.outputTokens, this.o.priceInPerMTok, this.o.priceOutPerMTok)
     };
     const tokens = r.inputTokens + r.outputTokens;
-    if (r.runId) this.perRun.set(r.runId, (this.perRun.get(r.runId) ?? 0) + tokens);
+    if (r.runId) {
+      this.perRun.set(r.runId, (this.perRun.get(r.runId) ?? 0) + tokens);
+      this.perRunCost.set(r.runId, (this.perRunCost.get(r.runId) ?? 0) + full.costEstimateUsd);
+    }
     const k = `${r.tenant}|${this.day()}`;
     this.perTenantDay.set(k, (this.perTenantDay.get(k) ?? 0) + tokens);
+    this.perTenantDayCost.set(k, (this.perTenantDayCost.get(k) ?? 0) + full.costEstimateUsd);
     this.records.push(full);
     if (this.records.length > 5000) this.records.splice(0, this.records.length - 5000);
     try { await this.o.sink?.(full); } catch { /* a failing log sink must never fail a user request */ }

@@ -66,6 +66,17 @@ const EnvSchema = z.object({
   POLICY_PLAN_PREVIEW_MAX_STEPS: z.coerce.number().int().min(1).max(20).default(3),
   POLICY_PLAN_PREVIEW_MAX_ENTITIES: z.coerce.number().int().min(1).max(20).default(2),
   POLICY_MAX_COST_USD: z.coerce.number().min(0.01).max(100).default(2.0),
+  // G2-10 Quality, Observability, Cost Guardrails & SLO Targets (D-19 telemetry sink, D-20 SLO/cost caps)
+  TELEMETRY_ENABLED: z.enum(['on', 'off']).default('on'),
+  TELEMETRY_SINK: z.enum(['memory', 'console', 'ndjson', 'otlp_http', 'btp_cloud_logging']).default('memory'),
+  TELEMETRY_ENDPOINT: z.string().url().optional(),
+  COST_CAP_PER_RUN_USD: z.coerce.number().min(0.01).max(500).default(2.0),
+  COST_CAP_TENANT_DAILY_USD: z.coerce.number().min(0.1).max(50_000).default(50.0),
+  SLO_P50_LATENCY_MS: z.coerce.number().int().min(50).max(120_000).default(1500),
+  SLO_P95_LATENCY_MS: z.coerce.number().int().min(100).max(300_000).default(5000),
+  SLO_MAX_TOOL_ERROR_RATE: z.coerce.number().min(0).max(1).default(0.05),
+  SLO_MIN_COMPLETION_RATE: z.coerce.number().min(0).max(1).default(0.9),
+  EVAL_GATE_MODE: z.enum(['enforce', 'report_only']).default('enforce'),
   AI_RUNTIME_API_KEY: z.string().min(1).optional(),
   AI_RUNTIME_ENDPOINT: z.string().url().optional(),
   AI_RUNTIME_MODEL: z.string().min(1).optional(),
@@ -127,6 +138,19 @@ export interface AppConfig {
     planPreviewMaxEntities: number;
     maxCostUsd: number;
   };
+  /** G2-10: Telemetry, Cost Caps & SLOs (D-19 / D-20) */
+  telemetryEnabled: boolean;
+  telemetry: {
+    sink: 'memory' | 'console' | 'ndjson' | 'otlp_http' | 'btp_cloud_logging';
+    endpoint?: string;
+    costCapPerRunUsd: number;
+    costCapTenantDailyUsd: number;
+    sloP50LatencyMs: number;
+    sloP95LatencyMs: number;
+    sloMaxToolErrorRate: number;
+    sloMinCompletionRate: number;
+    evalGateMode: 'enforce' | 'report_only';
+  };
   corsAllowedOrigins: string[];
   /** G2-01: semantic layer drives gate and formulas; 'off' = legacy hard-coded catalog (rollback). */
   semanticLayer: boolean;
@@ -181,6 +205,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   }
   if (p === 'replay' && !e.AI_REPLAY_FILE) problems.push('AI_REPLAY_FILE is required when AI_RUNTIME_PROVIDER=replay');
   if (tier === 'production' && p === 'replay') problems.push('APP_ENV_TIER=production cannot use the replay AI provider');
+  if ((e.TELEMETRY_SINK === 'otlp_http' || e.TELEMETRY_SINK === 'btp_cloud_logging') && !e.TELEMETRY_ENDPOINT) {
+    problems.push(`TELEMETRY_ENDPOINT is required when TELEMETRY_SINK=${e.TELEMETRY_SINK}`);
+  }
   if (problems.length) throw new ConfigError(problems);
 
   let corsAllowedOrigins: string[];
@@ -227,6 +254,18 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       planPreviewMaxSteps: e.POLICY_PLAN_PREVIEW_MAX_STEPS,
       planPreviewMaxEntities: e.POLICY_PLAN_PREVIEW_MAX_ENTITIES,
       maxCostUsd: e.POLICY_MAX_COST_USD
+    },
+    telemetryEnabled: e.TELEMETRY_ENABLED === 'on',
+    telemetry: {
+      sink: e.TELEMETRY_SINK,
+      endpoint: e.TELEMETRY_ENDPOINT,
+      costCapPerRunUsd: e.COST_CAP_PER_RUN_USD,
+      costCapTenantDailyUsd: e.COST_CAP_TENANT_DAILY_USD,
+      sloP50LatencyMs: e.SLO_P50_LATENCY_MS,
+      sloP95LatencyMs: e.SLO_P95_LATENCY_MS,
+      sloMaxToolErrorRate: e.SLO_MAX_TOOL_ERROR_RATE,
+      sloMinCompletionRate: e.SLO_MIN_COMPLETION_RATE,
+      evalGateMode: e.EVAL_GATE_MODE
     },
     corsAllowedOrigins,
     semanticLayer: e.SEMANTIC_LAYER === 'on',

@@ -1,5 +1,7 @@
 import cds from '@sap/cds';
+import { randomUUID } from 'node:crypto';
 import { getConfig } from './lib/config/app-config.ts';
+import { getTelemetryRuntime } from './lib/telemetry/index.ts';
 import { registerAgentSseRoute } from './agent/events/sse.ts';
 import { getRunEngine } from './agent/runtime/run-engine.ts';
 
@@ -7,6 +9,35 @@ import { getRunEngine } from './agent/runtime/run-engine.ts';
 const config = getConfig();
 
 cds.on('bootstrap', (app) => {
+  // G2-10: Correlation-ID middleware, redacted structured logging & authz anomaly tracking
+  app.use((req, res, next) => {
+    const startMs = Date.now();
+    const incomingCorr = req.headers['x-correlation-id'];
+    const correlationId =
+      typeof incomingCorr === 'string' && incomingCorr.trim() ? incomingCorr.trim().slice(0, 64) : randomUUID();
+    res.setHeader('X-Correlation-Id', correlationId);
+    res.on('finish', () => {
+      if (!config.telemetryEnabled) return;
+      const telemetry = getTelemetryRuntime();
+      const durationMs = Date.now() - startMs;
+      if (req.path.startsWith('/api/') && (res.statusCode === 401 || res.statusCode === 403)) {
+        telemetry.metrics.recordAuthzViolation();
+      }
+      if (req.path.startsWith('/api/') || res.statusCode >= 500) {
+        telemetry.logger.log({
+          level: res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : 'info',
+          component: 'http',
+          event: 'request.finished',
+          correlationId,
+          statusCode: res.statusCode,
+          durationMs,
+          attrs: { method: req.method, path: req.path },
+        });
+      }
+    });
+    next();
+  });
+
   // CORS: explicit allow-list per environment (CORS_ALLOWED_ORIGINS); never '*'.
   app.use((req, res, next) => {
     const origin = req.headers.origin;

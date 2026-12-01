@@ -50,4 +50,5 @@ vcap-local.json
 playwright-report/
 test-results/
 blob-report/
+reports/
 

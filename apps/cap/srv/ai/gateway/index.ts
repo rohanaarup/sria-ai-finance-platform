@@ -36,6 +36,8 @@ export function createGateway(cfg: AppConfig = loadConfig(), provider: ProviderV
   const meter = new UsageMeter({
     priceInPerMTok: cfg.ai.priceInPerMTok, priceOutPerMTok: cfg.ai.priceOutPerMTok,
     maxTokensPerRun: cfg.ai.maxTokensPerRun, maxTokensPerTenantDay: cfg.ai.maxTokensPerTenantDay,
+    maxCostUsdPerRun: cfg.telemetry?.costCapPerRunUsd,
+    maxCostUsdPerTenantDay: cfg.telemetry?.costCapTenantDailyUsd,
     sink: persist ? persistModelCall : undefined
   });
   return new LLMGateway({

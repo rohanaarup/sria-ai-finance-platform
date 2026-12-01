@@ -15,7 +15,8 @@
     "dev:web": "npm run dev --workspace=apps/web",
     "dev:cap": "npm run dev --workspace=apps/cap",
     "dev": "npm run dev --workspace=apps/cap",
-    "test:root": "node --test --test-concurrency=1 \"tests/**/*.test.ts\""
+    "test:root": "node --test --test-concurrency=1 \"tests/**/*.test.ts\"",
+    "security:sbom": "node scripts/security-sbom.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

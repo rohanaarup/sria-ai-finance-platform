@@ -10,10 +10,12 @@
  */
 
 import {
+  AdminQualitySnapshotSchema,
   AgentEventSchema,
   AgentGoalSchema,
   AgentRunViewSchema,
   ApprovalRequestViewSchema,
+  AuditCompletenessReportSchema,
   BASELINE_METRIC_CATALOG,
   ConversationViewSchema,
   FeedbackEventViewSchema,
@@ -27,10 +29,12 @@ import {
   ViewerContextSchema,
 } from '@sria/contracts';
 import type {
+  AdminQualitySnapshot,
   AgentEvent,
   AgentGoal,
   AgentRunView,
   ApprovalRequestView,
+  AuditCompletenessReport,
   ConversationView,
   FeedbackEventView,
   MemorySnapshot,
@@ -1852,5 +1856,78 @@ export class ApiClient {
     assertOk(res, 'ForgetMemory');
     const data = await res.json();
     return JSON.parse(data.resultJson);
+  }
+
+  // ─── G2-10: TenantAdmin Quality, §16 Telemetry & Audit Completeness ──────
+
+  static async getAdminQualityMetrics(): Promise<AdminQualitySnapshot> {
+    if (localOnly()) {
+      const now = new Date().toISOString();
+      return AdminQualitySnapshotSchema.parse({
+        generatedAt: now,
+        environmentTier: 'mock',
+        isSynthetic: true,
+        telemetry: {
+          capturedAt: now,
+          sink: 'memory',
+          btpSinkConfigured: false,
+          runsTotal: 4,
+          runsCompleted: 4,
+          runsFailed: 0,
+          runsCancelled: 0,
+          runSuccessRate: 1,
+          humanInterventionRate: 0.25,
+          toolCallsTotal: 8,
+          toolErrorsTotal: 0,
+          toolErrorRate: 0,
+          totalTokens: 1640,
+          totalCostUsd: 0.0082,
+          costPerCompletedTaskUsd: 0.00205,
+          p50LatencyMs: 42,
+          p95LatencyMs: 85,
+          authzViolationsTotal: 0,
+          spanCompletenessRate: 1,
+          sloTargets: {
+            p50LatencyMs: 5000,
+            p95LatencyMs: 15000,
+            maxToolErrorRate: 0.03,
+            minCompletionRate: 0.9,
+            perRunCostCapUsd: 0.25,
+            perTenantDailyCostCapUsd: 25,
+          },
+          alerts: [],
+        },
+        auditCompleteness: {
+          checkedAt: now,
+          totalRunsChecked: 4,
+          completeRuns: 4,
+          completenessRate: 1,
+          gaps: [],
+        },
+        evalGates: [],
+      });
+    }
+    const res = await fetch(`${getBaseUrl()}/api/agent/GetQualityMetrics()`, { method: 'GET' });
+    assertOk(res, 'GetQualityMetrics');
+    const data = await res.json();
+    return AdminQualitySnapshotSchema.parse(JSON.parse(data.qualityJson));
+  }
+
+  static async checkAuditCompleteness(limit = 100): Promise<AuditCompletenessReport> {
+    if (localOnly()) {
+      return AuditCompletenessReportSchema.parse({
+        checkedAt: new Date().toISOString(),
+        totalRunsChecked: 4,
+        completeRuns: 4,
+        completenessRate: 1,
+        gaps: [],
+      });
+    }
+    const res = await fetch(`${getBaseUrl()}/api/agent/CheckAuditCompleteness(limit=${limit})`, {
+      method: 'GET',
+    });
+    assertOk(res, 'CheckAuditCompleteness');
+    const data = await res.json();
+    return AuditCompletenessReportSchema.parse(JSON.parse(data.auditReportJson));
   }
 }

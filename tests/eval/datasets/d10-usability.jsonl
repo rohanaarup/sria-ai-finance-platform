@@ -1,0 +1,8 @@
+{"id":"D10-T1","title":"Single-Entity P&L Overview","prompt":"Show revenue and net profit for company 1000 in 2026","targetCompletionRate":0.9,"maxSec":90,"minSus":70}
+{"id":"D10-T2","title":"Cross-Company Comparison","prompt":"Compare revenue for company 1000 vs 2000 in FY 2026","targetCompletionRate":0.9,"maxSec":90,"minSus":70}
+{"id":"D10-T3","title":"Ambiguity Clarification","prompt":"Show Revenue","targetCompletionRate":0.9,"maxSec":90,"minSus":70}
+{"id":"D10-T4","title":"Period Variance Driver Check","prompt":"Explain revenue variance for company 1000 between period 01 and 02 in 2026","targetCompletionRate":0.9,"maxSec":90,"minSus":70}
+{"id":"D10-T5","title":"Plan Preview Approval & Cancel","prompt":"Create revenue dashboard for companies 1000, 2000, and 3000 in 2026","targetCompletionRate":0.9,"maxSec":90,"minSus":70}
+{"id":"D10-T6","title":"Rename Search & Reopen Run","prompt":"Rename finished run, search, and reopen snapshot","targetCompletionRate":0.9,"maxSec":90,"minSus":70}
+{"id":"D10-T7","title":"Manager Visibility & Governance Inspection","prompt":"Toggle User vs Details inspector and review Context Used","targetCompletionRate":0.9,"maxSec":90,"minSus":70}
+{"id":"D10-T8","title":"Feedback & Memory Hygiene","prompt":"Submit UX feedback without numbers and view What SRIA remembers","targetCompletionRate":0.9,"maxSec":90,"minSus":70}

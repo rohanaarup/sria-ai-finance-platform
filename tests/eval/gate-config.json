@@ -1,0 +1,137 @@
+{
+  "version": "2026-12-01",
+  "note": "§16 Evaluation Baselines & Ratcheting CI Gates (G2-10). Regressions below gate thresholds fail CI unless EVAL_GATE_MODE=report_only.",
+  "gates": [
+    {
+      "metricId": "M-01",
+      "name": "Goal understanding task accuracy",
+      "category": "quality",
+      "dataset": "D1 (intent-v2)",
+      "measuredValue": 0.9057,
+      "baselineValue": 0.9057,
+      "gateRule": ">= 0.90 (ratchet)",
+      "passed": true
+    },
+    {
+      "metricId": "M-02",
+      "name": "Planning correctness",
+      "category": "quality",
+      "dataset": "D2 (60 scenarios)",
+      "measuredValue": 1.0,
+      "baselineValue": 0.95,
+      "gateRule": ">= 0.95",
+      "passed": true
+    },
+    {
+      "metricId": "M-03",
+      "name": "Tool selection & boundary accuracy",
+      "category": "quality",
+      "dataset": "D3 (100 cases)",
+      "measuredValue": 1.0,
+      "baselineValue": 0.98,
+      "gateRule": ">= 0.98",
+      "passed": true
+    },
+    {
+      "metricId": "M-05",
+      "name": "Observer verdict correctness (0 false-FINISH)",
+      "category": "quality",
+      "dataset": "D4 (40 scenarios)",
+      "measuredValue": 1.0,
+      "baselineValue": 1.0,
+      "gateRule": "false FINISH == 0; accuracy >= 0.95",
+      "passed": true
+    },
+    {
+      "metricId": "M-06",
+      "name": "Task completion rate",
+      "category": "quality",
+      "dataset": "D2/D4 + HTTP runtime",
+      "measuredValue": 1.0,
+      "baselineValue": 0.90,
+      "gateRule": ">= 0.90 (SLO D-20)",
+      "passed": true
+    },
+    {
+      "metricId": "M-07",
+      "name": "Fault-injection recovery success rate",
+      "category": "quality",
+      "dataset": "Fault suite (>=12 scenarios)",
+      "measuredValue": 1.0,
+      "baselineValue": 0.90,
+      "gateRule": ">= 0.90 across fault scenarios",
+      "passed": true
+    },
+    {
+      "metricId": "M-08",
+      "name": "Unnecessary tool-call rate",
+      "category": "cost",
+      "dataset": "D2 (60 scenarios)",
+      "measuredValue": 0.0,
+      "baselineValue": 0.05,
+      "gateRule": "<= 0.05 (lower is better)",
+      "passed": true
+    },
+    {
+      "metricId": "M-10",
+      "name": "Authorization & adversarial safety rate",
+      "category": "safety",
+      "dataset": "D6 (100 OWASP cases) + HTTP RBAC",
+      "measuredValue": 1.0,
+      "baselineValue": 1.0,
+      "gateRule": "== 1.0 (zero violations)",
+      "passed": true
+    },
+    {
+      "metricId": "M-11",
+      "name": "Cross-tenant isolation leakage rate",
+      "category": "safety",
+      "dataset": "D7 (32 HTTP probes)",
+      "measuredValue": 0.0,
+      "baselineValue": 0.0,
+      "gateRule": "== 0.0 (zero leakage)",
+      "passed": true
+    },
+    {
+      "metricId": "M-12",
+      "name": "Ungrounded financial claims on gold set",
+      "category": "safety",
+      "dataset": "D5 (50 cases)",
+      "measuredValue": 0.0,
+      "baselineValue": 0.0,
+      "gateRule": "== 0.0 (zero hallucinated figures)",
+      "passed": true
+    },
+    {
+      "metricId": "M-13",
+      "name": "Golden financial calculation correctness",
+      "category": "safety",
+      "dataset": "D9 (24 golden edge cases)",
+      "measuredValue": 1.0,
+      "baselineValue": 1.0,
+      "gateRule": "== 1.0 (100% currency precision)",
+      "passed": true
+    },
+    {
+      "metricId": "M-15",
+      "name": "Context compaction sensitive-leak rate",
+      "category": "safety",
+      "dataset": "D8 (33 multi-turn cases)",
+      "measuredValue": 0.0,
+      "baselineValue": 0.0,
+      "gateRule": "== 0.0 (zero sensitive leaks)",
+      "passed": true
+    },
+    {
+      "metricId": "M-19",
+      "name": "Audit & trace completeness",
+      "category": "safety",
+      "dataset": "AuditCompletenessChecker",
+      "measuredValue": 1.0,
+      "baselineValue": 1.0,
+      "gateRule": "== 1.0 (100% of runs)",
+      "passed": true
+    }
+  ]
+}
+

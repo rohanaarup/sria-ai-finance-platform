@@ -152,5 +152,16 @@ service AgentService @(path: '/api/agent', requires: ['FinanceAnalyst','FinanceM
   ) returns {
     feedbacksJson : LargeString;
   };
+
+  // G2-10: TenantAdmin Read-Only Quality, §16 Telemetry, Alerts & Audit Completeness
+  function GetQualityMetrics() returns {
+    qualityJson : LargeString;
+  };
+
+  function CheckAuditCompleteness(
+    limit : Integer
+  ) returns {
+    auditReportJson : LargeString;
+  };
 }
 

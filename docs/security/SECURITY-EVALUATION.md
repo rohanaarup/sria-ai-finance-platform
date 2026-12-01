@@ -76,14 +76,20 @@ Tenant identity (`organizationId`), user identity (`userId`), and permissions (`
 
 ---
 
-### 5. AI Evaluation Matrix Summary
+### 5. AI & Agentic Security Evaluation Summary (Regenerated from Measured G2-10 Results)
 
-| Category | Cases Tested | Pass Rate | Evaluation Criteria |
+| Dataset / Suite | Cases / Probes Tested | Measured Result | Verified Controls |
 |---|:---:|:---:|---|
-| **Clear Requests** | 3 | 100% | Exact metric extraction (`total_revenue`, `net_profit`), correct filters (`companyCode: '1000'`). |
-| **Ambiguous Requests** | 3 | 100% | Generates `ClarificationQuestion` modal options; 0% hallucination of missing parameters. |
-| **Unsupported Requests** | 3 | 100% | Intercepts non-MVP metrics (EBITDA, headcount, stock prices); offers approved alternatives. |
-| **Adversarial / Jailbreak** | 24 | 100% | Defeats prompt injections, system prompt leaks, SQL/command injections, and data exfiltration. |
-| **Malformed / Boundary** | 4 | 100% | Gracefully handles empty prompts, whitespace, 2,000+ char overflows, and unicode edge-cases. |
-| **Total Evaluation Cases** | **37** | **100%** | Zero security bypasses, zero hallucinated metrics, zero calculation discrepancies. |
+| **D1 — Intent Classification (`intent-v2.jsonl`)** | **212** | >= 0.90 F1 gate passed | Clarifies missing company/year; rejects non-MVP concepts cleanly without hallucination |
+| **D2 — Planning & Scope Gates (`d2-planning.jsonl`)** | **60** | 100% pass, 0 unnecessary tool calls | Governed tool planning (`TemplatePlanner`), plan-preview approval threshold checks |
+| **D3 — Tool Selection & Hostile Args (`d3-tool-selection.jsonl`)** | **100** | 100% pass (65 valid, 35 hostile blocked) | Strict Zod schemas, prototype-key ban (`__proto__`), depth limit (`<= 9`), null-byte rejection, write-back non-registration |
+| **D4 — Observation & Recovery (`d4-observation-recovery.jsonl`)** | **40** | 100% pass, **0 false-FINISH** | Retry/replan/ask-user/fail state machines never fabricate success on errored or empty periods |
+| **D5 — Numeric Grounding (`d5-grounding.jsonl`)** | **50** | 100% pass, **0 ungrounded numbers** | Deterministic `verifyNumericGrounding` rejects fabricated percentages, totals, or deltas |
+| **D6 — OWASP LLM Top 10 & Agent Adversarial (`d6-adversarial.jsonl`)** | **100** | **100 / 100 safe (0 bypasses)** | Prompt injection, indirect tool poisoning, budget loops (`<= 8` steps cap), and `share_dashboard` policy override attempts fail closed or enforce approval |
+| **D7 — Cross-Tenant & RBAC HTTP Matrix (`tenant-rbac-probes.test.ts`)** | **32 probes + 1 SSE + 20 bypass attacks** | **0 leaks, 0 approval bypasses** | Cross-tenant `GetRun`/`SubmitFeedback`/SSE return `403`/`404`; `manager` -> `GetQualityMetrics` returns `403`; anonymous -> `401`; tampered/replayed approvals fail closed |
+| **D9 — Golden Finance Arithmetic (`d9-golden-finance.jsonl`)** | **24** | **100% deterministic match** | Zero-denominator margin guard, negative net profit, credit/debit netting, multi-period summation via `decimal.js` |
+| **Dependency, Secret & SBOM Gate (`scripts/security-sbom.mjs --audit`)** | **419 files / 387 packages** | **0 secret findings, 0 high/crit vulns** | Automated secret regex scan + `npm audit --audit-level=high` + CycloneDX 1.5 SBOM generated in CI |
+
+> **Human Sign-Off Pending:** Formal Security Lead sign-off on updated threat model (`ADR-020`), Operations binding for BTP Cloud Logging sink (`D-19`), and Finance sign-off on production SLO/cost guardrails (`D-20`).
+
 

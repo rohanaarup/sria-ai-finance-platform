@@ -51,3 +51,6 @@ export * from './policy-approval.js';
 
 // G2-09: AGENT SRIA Workspace, Visibility & Feedback
 export * from './workspace-feedback.js';
+
+// G2-10: Quality, Observability & Reliability Gate
+export * from './quality-telemetry.js';

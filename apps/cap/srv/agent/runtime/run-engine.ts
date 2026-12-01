@@ -93,6 +93,7 @@ import { Observer } from './observer.ts';
 import { Replanner, type ReplanStrategy } from './replanner.ts';
 import { Responder } from './responder.ts';
 import { AgentTracer, getAgentTracer, type AgentSpan } from './telemetry.ts';
+import { getTelemetryRuntime, CostCapExceededError } from '../../lib/telemetry/index.ts';
 import { runDb } from './db-helper.ts';
 
 export interface RunEngineOptions {
@@ -480,6 +481,14 @@ export class RunEngine {
         'tenant.id': ctx.organizationId,
         'user.id': ctx.userId
       }
+    });
+    const telemetry = getTelemetryRuntime();
+    telemetry.metrics.recordRunStarted();
+    telemetry.logger.info('RunEngine', 'run.started', {
+      runId,
+      traceId: runSpan.traceId,
+      tenantId: ctx.organizationId,
+      userId: ctx.userId
     });
 
     const record: InternalRunRecord = {
@@ -1922,6 +1931,7 @@ export class RunEngine {
             'tool.duration_ms': outcome.durationMs
           }
         );
+        getTelemetryRuntime().metrics.recordToolAttempt(outcome.status === 'SUCCESS');
 
         await this._transition(record, 'OBSERVING', `Observing outcome of ${step.stepId} (attempt ${attempt}).`);
 
@@ -2355,6 +2365,25 @@ export class RunEngine {
       steps: record.budgets.snapshot().steps,
       replans: record.budgets.snapshot().replans
     });
+    const telemetry = getTelemetryRuntime();
+    const traceStatus = this._tracer.isTraceComplete(record.runId);
+    telemetry.metrics.recordRunFinished({
+      runId: record.runId,
+      tenantId: record.tenantId,
+      status: 'COMPLETED',
+      latencyMs: finalUsage.elapsedMs,
+      tokens: finalUsage.tokens,
+      costUsd: telemetry.metrics.getRunCostUsd(record.runId),
+      hadHumanIntervention: record.approvals.length > 0 || Boolean(record.goal?.missingInformation?.length),
+      traceComplete: traceStatus.complete
+    });
+    telemetry.logger.info('RunEngine', 'run.completed', {
+      runId: record.runId,
+      traceId: record.traceId,
+      tenantId: record.tenantId,
+      userId: record.userId,
+      durationMs: finalUsage.elapsedMs
+    });
   }
 
   private async _finalizeCancelled(record: InternalRunRecord, reason: string): Promise<void> {
@@ -2382,6 +2411,17 @@ export class RunEngine {
     await this._writeAudit(record.tenantId, record.userId, 'AGENT_RUN_CANCELLED', record.runId, {
       reason
     });
+    const cancelUsage = record.budgets.snapshot();
+    const telemetry = getTelemetryRuntime();
+    telemetry.metrics.recordRunFinished({
+      runId: record.runId,
+      tenantId: record.tenantId,
+      status: 'CANCELLED',
+      latencyMs: cancelUsage.elapsedMs,
+      tokens: cancelUsage.tokens,
+      costUsd: telemetry.metrics.getRunCostUsd(record.runId),
+      hadHumanIntervention: record.approvals.length > 0 || Boolean(record.goal?.missingInformation?.length)
+    });
   }
 
   private async _handleRunError(
@@ -2405,13 +2445,35 @@ export class RunEngine {
     let failureCode: RunFailureCode = 'UNRECOVERABLE';
     if (err instanceof BudgetExceededError) {
       failureCode = err.failureCode;
+    } else if (err instanceof CostCapExceededError) {
+      failureCode = 'BUDGET_TOKENS';
     } else if (err instanceof PlanValidationError) {
       failureCode = err.failureCode;
     } else if (err instanceof LLMError) {
-      failureCode = 'MODEL_ERROR';
+      failureCode = e?.code === 'BUDGET_EXCEEDED' ? 'BUDGET_TOKENS' : 'MODEL_ERROR';
     } else if (e?.failureCode) {
       failureCode = e.failureCode;
     }
+
+    const telemetry = getTelemetryRuntime();
+    const usageSnap = record.budgets.snapshot();
+    telemetry.metrics.recordRunFinished({
+      runId: record.runId,
+      tenantId: record.tenantId,
+      status: 'FAILED',
+      latencyMs: usageSnap.elapsedMs,
+      tokens: usageSnap.tokens,
+      costUsd: telemetry.metrics.getRunCostUsd(record.runId),
+      hadHumanIntervention: record.approvals.length > 0 || Boolean(record.goal?.missingInformation?.length)
+    });
+    telemetry.logger.error('RunEngine', 'run.failed', {
+      runId: record.runId,
+      traceId: record.traceId,
+      tenantId: record.tenantId,
+      userId: record.userId,
+      durationMs: usageSnap.elapsedMs,
+      attrs: { failureCode }
+    });
 
     const message = (err as Error)?.message || 'Run failed unexpectedly.';
     if (!record.fsm.isTerminal) {

@@ -21,6 +21,7 @@ import {
   type VisibilityLevel
 } from '@sria/contracts';
 import { AuthGuard } from '../lib/auth/auth-guard.ts';
+import { getTelemetryRuntime, runAuditCompletenessCheck } from '../lib/telemetry/index.ts';
 import { ensureSemanticLoaded } from '../semantic/runtime.ts';
 import { ApprovalError } from './approvals/approval-service.ts';
 import {
@@ -575,6 +576,23 @@ export default class AgentServiceHandler extends cds.ApplicationService {
         if (err instanceof RunNotFoundError) return req.error(404, err.message);
         return req.error(400, (err as Error).message);
       }
+    });
+
+    // G2-10: Read-only TenantAdmin Quality, §16 Telemetry & Audit Completeness endpoints
+    this.on('GetQualityMetrics', async (req: Request) => {
+      const verified = AuthGuard.tenantContext(req, 'TenantAdmin');
+      const snapshot = await getTelemetryRuntime().buildAdminQualitySnapshot(verified.organizationId);
+      return { qualityJson: JSON.stringify(snapshot) };
+    });
+
+    this.on('CheckAuditCompleteness', async (req: Request) => {
+      const verified = AuthGuard.tenantContext(req, 'TenantAdmin');
+      const { limit } = req.data as { limit?: number };
+      const report = await runAuditCompletenessCheck({
+        tenantId: verified.organizationId,
+        limit: limit ?? 100
+      });
+      return { auditReportJson: JSON.stringify(report) };
     });
 
     return super.init();
