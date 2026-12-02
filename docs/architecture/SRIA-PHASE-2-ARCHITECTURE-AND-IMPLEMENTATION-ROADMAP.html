@@ -315,6 +315,10 @@ pre.prompt{background:#1c1815;color:#EDE9E3;border-radius:10px;padding:14px 16px
 .tbl.wide{min-width:1700px}.tbl.wide td:nth-child(2){min-width:170px}.tbl.wide td:nth-child(5),.tbl.wide td:nth-child(8),.tbl.wide td:nth-child(9){min-width:200px}
 details.guide{border-left:4px solid var(--brand);margin:12px 0}
 .legend .pill{margin:2px 4px 2px 0}
+/* phone-width containment: nothing may push the page wider than the screen */
+.kv>*{min-width:0}.kv dd,.kv dt,.mono{overflow-wrap:anywhere}
+.pill{max-width:100%}
+@media (max-width:560px){.pill{white-space:normal;text-align:left}}
 </style>
 </head>
 <body>
