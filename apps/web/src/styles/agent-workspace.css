@@ -325,6 +325,114 @@
   text-transform: uppercase;
 }
 
+/* 3D Holographic Video Showcase Stage */
+.sria-video-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #090704;
+  border: 1px solid rgba(245, 183, 0, 0.42);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 225, 105, 0.16),
+    0 14px 36px rgba(10, 8, 5, 0.32);
+}
+
+.sria-video-stage--compact {
+  max-width: 440px;
+  border-radius: 15px;
+}
+
+.sria-video-stage__media {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  transform: scale(1.06);
+  display: block;
+}
+
+.sria-video-stage__vignette {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at center, transparent 58%, rgba(8, 6, 4, 0.65) 100%),
+    linear-gradient(to top, rgba(8, 6, 4, 0.72) 0%, transparent 32%);
+  pointer-events: none;
+}
+
+.sria-video-stage__controls {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sria-video-stage__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 183, 0, 0.42);
+  background: rgba(14, 10, 6, 0.78);
+  backdrop-filter: blur(8px);
+  color: #FFE169;
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.sria-video-stage__btn:hover {
+  background: rgba(28, 20, 11, 0.94);
+  border-color: #FFD23F;
+}
+
+.sria-video-stage__btn--icon {
+  width: 28px;
+  padding: 0;
+  justify-content: center;
+}
+
+.sria-video-stage__footer {
+  position: absolute;
+  left: 12px;
+  bottom: 10px;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.sria-home-steps-bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 14px 18px;
+}
+
+.sria-home-steps-bar__item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.sria-home-steps-bar__item strong {
+  display: block;
+  color: var(--text-primary);
+  font-size: 13px;
+  margin-bottom: 2px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sria-bot--hero,
   .sria-bot--stage,
@@ -1060,6 +1168,7 @@
 
 @media (max-width: 960px) {
   .sria-home-hero,
+  .sria-home-steps-bar,
   .sria-module-grid,
   .sria-home-examples__grid,
   .sria-studio-builder__controls {

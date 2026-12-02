@@ -38,6 +38,7 @@ import { ReportPreview } from './ReportPreview';
 import { DashboardRenderer } from '../dashboard/DashboardRenderer';
 import { FeedbackBar } from './FeedbackBar';
 import { SriaBotAvatar, deriveBotMood, getBotMoodLabel } from '../brand/SriaBotAvatar';
+import { SriaHoloVideoStage } from '../brand/SriaHoloVideoStage';
 import {
   deriveHonestRunBanner,
   getRunDisplayTitle,
@@ -338,28 +339,11 @@ export const ConversationCanvas: React.FC<ConversationCanvasProps> = ({
 
           {!run ? (
             <section className="sria-bot-welcome" aria-label="AGENT SRIA Welcome Stage">
-              <div className="sria-holo-stage" style={{ padding: '14px 18px 11px 18px' }}>
-                <span className="sria-holo-stage__reticle sria-holo-stage__reticle--tl" />
-                <span className="sria-holo-stage__reticle sria-holo-stage__reticle--tr" />
-                <span className="sria-holo-stage__reticle sria-holo-stage__reticle--bl" />
-                <span className="sria-holo-stage__reticle sria-holo-stage__reticle--br" />
-                <SriaBotAvatar
-                  mood={botMood}
-                  size="hero"
-                  speaking={botMood === 'thinking' || botMood === 'acting' || isLoading}
-                />
-                <div className="sria-holo-stage__chip font-mono">
-                  <span
-                    style={{
-                      width: 6,
-                      height: 6,
-                      borderRadius: '50%',
-                      background: isLoading ? '#38BDF8' : '#F5B700',
-                    }}
-                  />
-                  <span>{isLoading ? 'Synchronizing SAP Stream' : 'Holographic Co-Pilot'}</span>
-                </div>
-              </div>
+              <SriaHoloVideoStage
+                mood={botMood}
+                compact
+                label={isLoading ? 'Synchronizing SAP Stream' : 'Holographic Co-Pilot'}
+              />
 
               <div>
                 <h1 style={{ margin: 0, fontSize: 25, fontWeight: 800, letterSpacing: '-0.025em', color: 'var(--text-primary)' }}>

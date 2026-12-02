@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import type { SystemHealthStatus } from '../services/api-client';
 import { SriaBotAvatar } from '../components/brand/SriaBotAvatar';
+import { SriaHoloVideoStage } from '../components/brand/SriaHoloVideoStage';
 
 export interface HomeOverviewPageProps {
   systemStatus: SystemHealthStatus | null;
@@ -69,66 +70,38 @@ export const HomeOverviewPage: React.FC<HomeOverviewPageProps> = ({
 
   return (
     <div className="sria-home-page animate-fade-in" data-testid="sria-home-overview">
-      {/* Welcoming Animated Holographic Bot Command Deck */}
+      {/* Welcoming Animated 3D Holographic Bot Command Deck */}
       <section className="sria-home-hero" aria-label="Welcome to AGENT SRIA">
         <div className="sria-home-hero__left">
-          <div className="sria-home-hero__bot-row">
+          <div>
             <div
-              className="sria-holo-stage"
-              onMouseEnter={() => setBotEngaged(true)}
-              onMouseLeave={() => setBotEngaged(false)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '3px 10px',
+                borderRadius: 999,
+                background: 'var(--accent-subtle)',
+                border: '1px solid var(--accent-border)',
+                color: 'var(--accent)',
+                fontSize: 11,
+                fontWeight: 750,
+                letterSpacing: '0.04em',
+                marginBottom: 10,
+              }}
             >
-              <span className="sria-holo-stage__reticle sria-holo-stage__reticle--tl" />
-              <span className="sria-holo-stage__reticle sria-holo-stage__reticle--tr" />
-              <span className="sria-holo-stage__reticle sria-holo-stage__reticle--bl" />
-              <span className="sria-holo-stage__reticle sria-holo-stage__reticle--br" />
-              <SriaBotAvatar
-                mood={botEngaged ? 'acting' : 'idle'}
-                size="stage"
-                speaking={botEngaged}
-              />
-              <div className="sria-holo-stage__chip font-mono">
-                <span
-                  style={{
-                    width: 6,
-                    height: 6,
-                    borderRadius: '50%',
-                    background: botEngaged ? '#38BDF8' : '#34D399',
-                  }}
-                />
-                <span>{botEngaged ? 'Voice Link Active' : 'SRIA Core Ready'}</span>
-              </div>
+              <Sparkles size={12} />
+              <span>GOVERNED SAP FINANCE PLATFORM</span>
             </div>
-            <div>
-              <div
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  padding: '3px 10px',
-                  borderRadius: 999,
-                  background: 'var(--accent-subtle)',
-                  border: '1px solid var(--accent-border)',
-                  color: 'var(--accent)',
-                  fontSize: 11,
-                  fontWeight: 750,
-                  letterSpacing: '0.04em',
-                  marginBottom: 8,
-                }}
-              >
-                <Sparkles size={12} />
-                <span>GOVERNED SAP FINANCE PLATFORM</span>
-              </div>
-              <h1 style={{ margin: 0, fontSize: 27, fontWeight: 800, letterSpacing: '-0.025em', color: 'var(--text-primary)' }}>
-                Welcome to Sria Analytics &amp; AGENT SRIA
-              </h1>
-              <p style={{ margin: '7px 0 0 0', fontSize: 14, color: 'var(--text-secondary)', maxWidth: '62ch', lineHeight: 1.55 }}>
-                Choose the workspace that fits your task: converse with our animated{' '}
-                <strong style={{ color: 'var(--text-primary)' }}>AGENT SRIA Bot</strong> for ad-hoc investigations,
-                variance explanations &amp; approvals — or launch standardized KPI reports in{' '}
-                <strong style={{ color: 'var(--text-primary)' }}>Template Studio</strong>.
-              </p>
-            </div>
+            <h1 style={{ margin: 0, fontSize: 28, fontWeight: 800, letterSpacing: '-0.025em', color: 'var(--text-primary)' }}>
+              Welcome to Sria Analytics &amp; AGENT SRIA
+            </h1>
+            <p style={{ margin: '9px 0 0 0', fontSize: 14, color: 'var(--text-secondary)', maxWidth: '58ch', lineHeight: 1.55 }}>
+              Converse live with our futuristic{' '}
+              <strong style={{ color: 'var(--text-primary)' }}>AGENT SRIA Bot</strong> for ad-hoc investigations,
+              variance explanations &amp; approvals — or launch standardized KPI reports in{' '}
+              <strong style={{ color: 'var(--text-primary)' }}>Template Studio</strong>.
+            </p>
           </div>
 
           <div className="sria-home-hero__actions">
@@ -176,36 +149,43 @@ export const HomeOverviewPage: React.FC<HomeOverviewPageProps> = ({
           </div>
         </div>
 
-        {/* 3-Step Visual Guide */}
-        <aside className="sria-home-steps" aria-label="How SRIA works">
-          <div style={{ fontSize: 11.5, fontWeight: 750, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-secondary)' }}>
-            How AGENT SRIA Works
-          </div>
-          <ol className="sria-home-steps__list">
-            <li>
-              <span className="sria-step-num">1</span>
-              <div>
-                <strong>Ask or Pick a Scope</strong>
-                <span>Type a finance question in AGENT SRIA Bot or choose a template in Studio.</span>
-              </div>
-            </li>
-            <li>
-              <span className="sria-step-num">2</span>
-              <div>
-                <strong>Inspect &amp; Approve Plan</strong>
-                <span>SRIA validates entities against SAP catalog &amp; enforces policy gates.</span>
-              </div>
-            </li>
-            <li>
-              <span className="sria-step-num">3</span>
-              <div>
-                <strong>Verify Evidence</strong>
-                <span>Every figure links directly to deterministic CAP query digests.</span>
-              </div>
-            </li>
-          </ol>
-        </aside>
+        {/* Interactive 3D Holographic AGENT SRIA Showcase */}
+        <div
+          onMouseEnter={() => setBotEngaged(true)}
+          onMouseLeave={() => setBotEngaged(false)}
+          style={{ display: 'flex', alignItems: 'center' }}
+        >
+          <SriaHoloVideoStage
+            mood={botEngaged ? 'acting' : 'idle'}
+            label={botEngaged ? 'AGENT SRIA · Smart Finance Core' : '3D Holographic Companion'}
+          />
+        </div>
       </section>
+
+      {/* 3-Step Visual Guide Bar */}
+      <aside className="sria-home-steps-bar" aria-label="How SRIA works">
+        <div className="sria-home-steps-bar__item">
+          <span className="sria-step-num">1</span>
+          <div>
+            <strong>Ask or Pick a Scope</strong>
+            <span>Type a finance question in AGENT SRIA Bot or choose a template in Studio.</span>
+          </div>
+        </div>
+        <div className="sria-home-steps-bar__item">
+          <span className="sria-step-num">2</span>
+          <div>
+            <strong>Inspect &amp; Approve Plan</strong>
+            <span>SRIA validates entities against SAP catalog &amp; enforces policy gates.</span>
+          </div>
+        </div>
+        <div className="sria-home-steps-bar__item">
+          <span className="sria-step-num">3</span>
+          <div>
+            <strong>Verify Evidence</strong>
+            <span>Every figure links directly to deterministic CAP query digests.</span>
+          </div>
+        </div>
+      </aside>
 
       {/* Clear Module Cards — Zero Ambiguity Between Modules */}
       <section aria-label="Workspace modules">
