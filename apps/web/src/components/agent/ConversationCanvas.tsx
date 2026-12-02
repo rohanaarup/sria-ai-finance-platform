@@ -201,8 +201,22 @@ export const ConversationCanvas: React.FC<ConversationCanvasProps> = ({
           )}
           <SriaBotAvatar mood={botMood} size="sm" showBadge />
           <div>
-            <div style={{ fontSize: 13.5, fontWeight: 750, color: 'var(--text-primary)' }}>
-              AGENT SRIA Bot
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span style={{ fontSize: 13.5, fontWeight: 750, color: 'var(--text-primary)' }}>
+                AGENT SRIA Bot
+              </span>
+              <span
+                className={`sria-voice-meter ${
+                  botMood === 'thinking' || botMood === 'acting' ? 'sria-voice-meter--active' : ''
+                }`}
+                aria-hidden="true"
+              >
+                <span className="sria-voice-meter__bar" />
+                <span className="sria-voice-meter__bar" />
+                <span className="sria-voice-meter__bar" />
+                <span className="sria-voice-meter__bar" />
+                <span className="sria-voice-meter__bar" />
+              </span>
             </div>
             <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }} role="status">
               {botStatusText}
@@ -324,7 +338,28 @@ export const ConversationCanvas: React.FC<ConversationCanvasProps> = ({
 
           {!run ? (
             <section className="sria-bot-welcome" aria-label="AGENT SRIA Welcome Stage">
-              <SriaBotAvatar mood={botMood} size="hero" showBadge />
+              <div className="sria-holo-stage" style={{ padding: '14px 18px 11px 18px' }}>
+                <span className="sria-holo-stage__reticle sria-holo-stage__reticle--tl" />
+                <span className="sria-holo-stage__reticle sria-holo-stage__reticle--tr" />
+                <span className="sria-holo-stage__reticle sria-holo-stage__reticle--bl" />
+                <span className="sria-holo-stage__reticle sria-holo-stage__reticle--br" />
+                <SriaBotAvatar
+                  mood={botMood}
+                  size="hero"
+                  speaking={botMood === 'thinking' || botMood === 'acting' || isLoading}
+                />
+                <div className="sria-holo-stage__chip font-mono">
+                  <span
+                    style={{
+                      width: 6,
+                      height: 6,
+                      borderRadius: '50%',
+                      background: isLoading ? '#38BDF8' : '#F5B700',
+                    }}
+                  />
+                  <span>{isLoading ? 'Synchronizing SAP Stream' : 'Holographic Co-Pilot'}</span>
+                </div>
+              </div>
 
               <div>
                 <h1 style={{ margin: 0, fontSize: 25, fontWeight: 800, letterSpacing: '-0.025em', color: 'var(--text-primary)' }}>
@@ -364,7 +399,12 @@ export const ConversationCanvas: React.FC<ConversationCanvasProps> = ({
 
               {/* AGENT SRIA Bot Turn */}
               <div className="sria-chat-bot-turn">
-                <SriaBotAvatar mood={botMood} size="md" showBadge />
+                <SriaBotAvatar
+                  mood={botMood}
+                  size="md"
+                  showBadge
+                  speaking={botMood === 'thinking' || botMood === 'acting'}
+                />
 
                 <div className="sria-chat-bot-turn__body">
                   {/* Task Metadata & Honest State Banner */}

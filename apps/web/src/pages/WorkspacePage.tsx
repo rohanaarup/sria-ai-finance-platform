@@ -181,12 +181,22 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
         <div className="studio-container animate-fade-in" data-testid="template-studio-page">
           {/* Animated SRIA Bot Attribution Banner — Clear Distinction from Conversational Agent Mode */}
           <div className="sria-studio-attribution">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <SriaBotAvatar mood={isLoading ? 'acting' : 'verified'} size="md" showBadge />
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <SriaBotAvatar mood={isLoading ? 'acting' : 'verified'} size="md" showBadge speaking={isLoading} />
               <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <span style={{ fontSize: 13.5, fontWeight: 750, color: 'var(--text-primary)' }}>
                     Template Studio
+                  </span>
+                  <span
+                    className={`sria-voice-meter ${isLoading ? 'sria-voice-meter--active' : ''}`}
+                    aria-hidden="true"
+                  >
+                    <span className="sria-voice-meter__bar" />
+                    <span className="sria-voice-meter__bar" />
+                    <span className="sria-voice-meter__bar" />
+                    <span className="sria-voice-meter__bar" />
+                    <span className="sria-voice-meter__bar" />
                   </span>
                   <span
                     style={{

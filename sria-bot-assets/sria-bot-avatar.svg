@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="1024" height="1024">
+  <defs>
+    <linearGradient id="sriaBotBody" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2B2117" />
+      <stop offset="100%" stop-color="#140F0A" />
+    </linearGradient>
+    <linearGradient id="sriaBotGlow" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFD23F" />
+      <stop offset="100%" stop-color="#E06D06" />
+    </linearGradient>
+  </defs>
+
+  <!-- Antenna stem + beacon spark -->
+  <line x1="32" y1="6" x2="32" y2="14" stroke="#F5B700" stroke-width="2.4" stroke-linecap="round" />
+  <circle cx="32" cy="6" r="3.2" fill="#F5B700" />
+
+  <!-- Side ear nodes -->
+  <rect x="7" y="27" width="5" height="12" rx="2.5" fill="url(#sriaBotGlow)" opacity="0.9" />
+  <rect x="52" y="27" width="5" height="12" rx="2.5" fill="url(#sriaBotGlow)" opacity="0.9" />
+
+  <!-- Bot head chassis -->
+  <rect
+    x="12"
+    y="14"
+    width="40"
+    height="36"
+    rx="14"
+    fill="url(#sriaBotBody)"
+    stroke="url(#sriaBotGlow)"
+    stroke-width="2.2"
+  />
+
+  <!-- Dark glass visor -->
+  <rect x="17" y="22" width="30" height="19" rx="8" fill="#0B0805" stroke="rgba(245,183,0,0.35)" stroke-width="1" />
+
+  <!-- Expressive Eyes + Talking Waveform Slot -->
+  <rect x="22" y="27" width="6" height="6.5" rx="3" fill="#F5B700" />
+  <rect x="36" y="27" width="6" height="6.5" rx="3" fill="#F5B700" />
+  <rect x="26" y="36" width="12" height="2" rx="1" fill="#38BDF8" />
+
+  <!-- Chest collar accent -->
+  <path
+    d="M21 53 C24 50.5 40 50.5 43 53"
+    stroke="url(#sriaBotGlow)"
+    stroke-width="2.4"
+    stroke-linecap="round"
+    fill="none"
+    opacity="0.85"
+  />
+</svg>
+

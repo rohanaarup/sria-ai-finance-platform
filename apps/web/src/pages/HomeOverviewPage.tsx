@@ -65,14 +65,40 @@ export const HomeOverviewPage: React.FC<HomeOverviewPageProps> = ({
   onLaunchStarterPrompt,
 }) => {
   const backendUp = systemStatus?.backendReachable ?? false;
+  const [botEngaged, setBotEngaged] = React.useState(false);
 
   return (
     <div className="sria-home-page animate-fade-in" data-testid="sria-home-overview">
-      {/* Welcoming Animated Bot Hero */}
+      {/* Welcoming Animated Holographic Bot Command Deck */}
       <section className="sria-home-hero" aria-label="Welcome to AGENT SRIA">
         <div className="sria-home-hero__left">
           <div className="sria-home-hero__bot-row">
-            <SriaBotAvatar mood="idle" size="hero" showBadge />
+            <div
+              className="sria-holo-stage"
+              onMouseEnter={() => setBotEngaged(true)}
+              onMouseLeave={() => setBotEngaged(false)}
+            >
+              <span className="sria-holo-stage__reticle sria-holo-stage__reticle--tl" />
+              <span className="sria-holo-stage__reticle sria-holo-stage__reticle--tr" />
+              <span className="sria-holo-stage__reticle sria-holo-stage__reticle--bl" />
+              <span className="sria-holo-stage__reticle sria-holo-stage__reticle--br" />
+              <SriaBotAvatar
+                mood={botEngaged ? 'acting' : 'idle'}
+                size="stage"
+                speaking={botEngaged}
+              />
+              <div className="sria-holo-stage__chip font-mono">
+                <span
+                  style={{
+                    width: 6,
+                    height: 6,
+                    borderRadius: '50%',
+                    background: botEngaged ? '#38BDF8' : '#34D399',
+                  }}
+                />
+                <span>{botEngaged ? 'Voice Link Active' : 'SRIA Core Ready'}</span>
+              </div>
+            </div>
             <div>
               <div
                 style={{

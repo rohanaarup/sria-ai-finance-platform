@@ -108,12 +108,238 @@
   z-index: 2;
 }
 
+@keyframes sriaBotOrbitReverse {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+
+@keyframes sriaBotWave {
+  0%, 100% { transform: scaleY(0.32); opacity: 0.72; }
+  50% { transform: scaleY(1.15); opacity: 1; }
+}
+
+@keyframes sriaBotSonar {
+  0% { transform: scale(0.65); opacity: 0.9; }
+  100% { transform: scale(2.1); opacity: 0; }
+}
+
+@keyframes sriaBotMote {
+  0%, 100% { transform: translate(0px, 0px) scale(0.9); opacity: 0.35; }
+  50% { transform: translate(2px, -4px) scale(1.3); opacity: 0.95; }
+}
+
+@keyframes sriaBotEyeScan {
+  0%, 100% { transform: translateX(0px); }
+  30% { transform: translateX(-1.4px); }
+  70% { transform: translateX(1.4px); }
+}
+
+@keyframes sriaBotCorePulse {
+  0%, 100% { opacity: 0.55; transform: scale(0.92); }
+  50% { opacity: 1; transform: scale(1.18); }
+}
+
+.sria-bot--sm,
+.sria-bot--md {
+  border-radius: 999px;
+  background: radial-gradient(circle at 45% 40%, #241B12 0%, #120D08 82%);
+  box-shadow: inset 0 0 0 1px rgba(245, 183, 0, 0.28), 0 3px 8px rgba(15, 11, 7, 0.16);
+}
+
+.sria-bot--hero,
+.sria-bot--stage {
+  animation: sriaBotFloat 3.8s ease-in-out infinite;
+}
+
+.sria-bot--sm .sria-bot__orbit,
+.sria-bot--md .sria-bot__orbit,
+.sria-bot--hero .sria-bot__orbit,
+.sria-bot--stage .sria-bot__orbit {
+  display: none;
+}
+
+.sria-bot--stage .sria-bot__status-dot {
+  right: 12px;
+  bottom: 12px;
+}
+
+.sria-bot__gyro-outer {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sriaBotOrbit 22s linear infinite;
+}
+
+.sria-bot--thinking .sria-bot__gyro-outer,
+.sria-bot--acting .sria-bot__gyro-outer,
+.sria-bot--speaking .sria-bot__gyro-outer {
+  animation-duration: 5.5s;
+}
+
+.sria-bot__gyro-inner {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sriaBotOrbitReverse 14s linear infinite;
+}
+
+.sria-bot--thinking .sria-bot__gyro-inner,
+.sria-bot--acting .sria-bot__gyro-inner,
+.sria-bot--speaking .sria-bot__gyro-inner {
+  animation-duration: 3.6s;
+}
+
+.sria-bot__eq-bar {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+.sria-bot__eq-bar--active {
+  animation: sriaBotWave 0.62s ease-in-out infinite;
+}
+
+.sria-bot__eq-bar--d1 { animation-delay: 0s; animation-duration: 0.52s; }
+.sria-bot__eq-bar--d2 { animation-delay: 0.14s; animation-duration: 0.64s; }
+.sria-bot__eq-bar--d3 { animation-delay: 0.26s; animation-duration: 0.48s; }
+.sria-bot__eq-bar--d4 { animation-delay: 0.08s; animation-duration: 0.58s; }
+
+.sria-bot--thinking .sria-bot__eyes-group,
+.sria-bot--acting .sria-bot__eyes-group {
+  animation: sriaBotEyeScan 2.6s ease-in-out infinite;
+}
+
+.sria-bot__sonar {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sriaBotSonar 1.5s ease-out infinite;
+}
+
+.sria-bot__sonar--delay {
+  animation-delay: 0.75s;
+}
+
+.sria-bot__mote {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sriaBotMote 3.2s ease-in-out infinite;
+}
+
+.sria-bot__mote--b { animation-delay: 1.1s; animation-duration: 4.1s; }
+.sria-bot__mote--c { animation-delay: 2.1s; animation-duration: 3.6s; }
+
+.sria-bot__core-node {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sriaBotCorePulse 2s ease-in-out infinite;
+}
+
+/* Compact Voice / Telemetry Equalizer Meter beside SRIA Status Copy */
+.sria-voice-meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 2.5px;
+  height: 14px;
+  padding: 0 2px;
+}
+
+.sria-voice-meter__bar {
+  width: 2.5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  opacity: 0.45;
+  transition: height 0.2s ease, opacity 0.2s ease;
+}
+
+.sria-voice-meter--active .sria-voice-meter__bar {
+  height: 12px;
+  opacity: 1;
+  background: linear-gradient(to top, #E06D06, #38BDF8);
+  animation: sriaBotWave 0.58s ease-in-out infinite;
+}
+
+.sria-voice-meter--active .sria-voice-meter__bar:nth-child(2) { animation-delay: 0.12s; }
+.sria-voice-meter--active .sria-voice-meter__bar:nth-child(3) { animation-delay: 0.24s; }
+.sria-voice-meter--active .sria-voice-meter__bar:nth-child(4) { animation-delay: 0.08s; }
+.sria-voice-meter--active .sria-voice-meter__bar:nth-child(5) { animation-delay: 0.18s; }
+
+/* Holographic Obsidian Pedestal Frame for Hero & Welcome Stages */
+.sria-holo-stage {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 18px 22px 14px 22px;
+  border-radius: 20px;
+  background: radial-gradient(circle at 50% 42%, #241B12 0%, #110D08 74%, #090704 100%);
+  border: 1px solid rgba(245, 183, 0, 0.36);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 225, 105, 0.16),
+    inset 0 0 28px rgba(245, 183, 0, 0.08),
+    0 14px 34px rgba(15, 11, 7, 0.26);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.sria-holo-stage::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(245, 183, 0, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(245, 183, 0, 0.05) 1px, transparent 1px);
+  background-size: 18px 18px;
+  mask-image: radial-gradient(circle at center, black 35%, transparent 85%);
+  pointer-events: none;
+}
+
+.sria-holo-stage__reticle {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-color: rgba(56, 189, 248, 0.65);
+  border-style: solid;
+  pointer-events: none;
+}
+
+.sria-holo-stage__reticle--tl { top: 8px; left: 8px; border-width: 1.5px 0 0 1.5px; border-top-left-radius: 3px; }
+.sria-holo-stage__reticle--tr { top: 8px; right: 8px; border-width: 1.5px 1.5px 0 0; border-top-right-radius: 3px; }
+.sria-holo-stage__reticle--bl { bottom: 8px; left: 8px; border-width: 0 0 1.5px 1.5px; border-bottom-left-radius: 3px; }
+.sria-holo-stage__reticle--br { bottom: 8px; right: 8px; border-width: 0 1.5px 1.5px 0; border-bottom-right-radius: 3px; }
+
+.sria-holo-stage__chip {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(15, 11, 7, 0.85);
+  border: 1px solid rgba(245, 183, 0, 0.34);
+  color: #FFE169;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sria-bot--hero,
+  .sria-bot--stage,
   .sria-bot__halo,
   .sria-bot__orbit,
+  .sria-bot__gyro-outer,
+  .sria-bot__gyro-inner,
+  .sria-bot__eq-bar--active,
+  .sria-bot__eyes-group,
+  .sria-bot__sonar,
+  .sria-bot__mote,
+  .sria-bot__core-node,
   .sria-bot__eye,
-  .sria-bot__beacon {
+  .sria-bot__beacon,
+  .sria-voice-meter--active .sria-voice-meter__bar {
     animation: none !important;
   }
 }
@@ -133,12 +359,12 @@
 .sria-home-hero {
   display: grid;
   grid-template-columns: minmax(0, 1.55fr) minmax(260px, 1fr);
-  gap: 20px;
+  gap: 22px;
   background: linear-gradient(135deg, var(--surface) 0%, var(--surface-subtle) 100%);
   border: 1px solid var(--border-strong);
-  border-radius: 16px;
+  border-radius: 18px;
   padding: 24px 26px;
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-sm), inset 0 1px 0 rgba(255, 225, 105, 0.14);
 }
 
 .sria-home-hero__left {
@@ -266,12 +492,13 @@
   flex-direction: column;
   gap: 10px;
   box-shadow: var(--shadow-xs);
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
 }
 
 .sria-module-card:hover {
-  border-color: var(--accent-border);
-  box-shadow: var(--shadow-sm);
+  border-color: var(--accent);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-2px);
 }
 
 .sria-module-card--featured {
@@ -491,9 +718,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 22px;
-  background: var(--surface);
+  padding: 11px 22px;
+  background: linear-gradient(90deg, var(--surface) 0%, var(--surface-subtle) 100%);
   border-bottom: 1px solid var(--border);
+  box-shadow: 0 1px 0 rgba(245, 183, 0, 0.08);
   flex-wrap: wrap;
 }
 
@@ -520,8 +748,8 @@
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 16px;
-  padding: 22px 12px;
+  gap: 12px;
+  padding: 6px 12px 18px 12px;
 }
 
 .sria-capability-grid {
@@ -694,10 +922,11 @@
   justify-content: space-between;
   gap: 14px;
   flex-wrap: wrap;
-  padding: 12px 16px;
-  border-radius: 12px;
+  padding: 13px 18px;
+  border-radius: 14px;
   background: linear-gradient(125deg, var(--surface) 0%, var(--accent-subtle) 100%);
   border: 1px solid var(--accent-border);
+  box-shadow: var(--shadow-xs), inset 0 1px 0 rgba(255, 225, 105, 0.12);
 }
 
 .sria-studio-builder {
