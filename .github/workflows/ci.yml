@@ -12,6 +12,8 @@ jobs:
     runs-on: ubuntu-latest
 
     strategy:
+      # report every Node version instead of cancelling the others when one fails
+      fail-fast: false
       matrix:
         node-version: [22.x, 24.x]
 
@@ -34,6 +36,10 @@ jobs:
       - name: Typecheck all workspaces
         run: npm run typecheck
 
+      # Build first: some tests (G2-09.2) inspect the production web bundle in apps/web/dist.
+      - name: Production builds
+        run: npm run build
+
       - name: Run every test suite (workspaces + root tests/)
         run: npm run test
 
@@ -47,7 +53,3 @@ jobs:
           name: sbom-cyclonedx-1.5-node${{ matrix.node-version }}
           path: reports/sbom.cdx.json
           retention-days: 30
-
-      - name: Production builds
-        run: npm run build
-
