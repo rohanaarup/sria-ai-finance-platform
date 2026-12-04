@@ -16,7 +16,11 @@ export const QualityFlagCodeEnum = z.enum([
   'CURRENCY_MIX',          // more than one currency in scope: reported per currency, not converted
   'DUPLICATE_POSTING_KEY', // the same posting key appears more than once
   'ZERO_DENOMINATOR',      // a ratio's denominator is zero (value reported as 0)
-  'UNMAPPED_ACCOUNT'       // postings on accounts that map to neither revenue nor expense are excluded from the metrics
+  'UNMAPPED_ACCOUNT',      // postings on accounts that map to neither revenue nor expense are excluded from the metrics
+  // G2-12 (additive): platform / gold-layer data-quality rules
+  'UNBALANCED_DOCUMENT',   // a journal document's debits and credits do not net to zero (gold layer, when the balance check is enabled)
+  'MISSING_CURRENCY',      // postings without a currency; reported under the placeholder currency XNA, never mixed into a real currency
+  'INVALID_PERIOD'         // postings whose fiscal period is not 01–16; excluded from results (or the read is refused, per policy)
 ]);
 export type QualityFlagCode = z.infer<typeof QualityFlagCodeEnum>;
 
@@ -48,7 +52,7 @@ export type DataProductQueryInput = z.input<typeof DataProductQuerySchema>;
 
 export const ProvenanceV2Schema = z.object({
   provenanceVersion: z.literal('2'),
-  sourceType: z.enum(['mock', 's4hana']),
+  sourceType: z.enum(['mock', 's4hana', 'fabric', 'datasphere']),
   sourceSystem: z.string(),
   apiName: z.string(),
   apiVersion: z.string(),
@@ -107,7 +111,7 @@ export type DataProductResult = z.infer<typeof DataProductResultSchema>;
 
 export const AdapterCapabilitiesSchema = z.object({
   adapterId: z.string(),
-  sourceType: z.enum(['mock', 's4hana']),
+  sourceType: z.enum(['mock', 's4hana', 'fabric', 'datasphere']),
   sourceSystem: z.string(),
   apiName: z.string(),
   apiVersion: z.string(),
@@ -116,6 +120,10 @@ export const AdapterCapabilitiesSchema = z.object({
   pushdownFilters: z.array(z.string()),
   maxPageSize: z.number().int().positive(),
   supportsAbort: z.boolean(),
-  freshnessTtlSeconds: z.number().int().positive()
+  freshnessTtlSeconds: z.number().int().positive(),
+  /** G2-12 (additive, optional): how the adapter talks to its source. */
+  queryLanguage: z.enum(['odata', 'tsql', 'none']).optional(),
+  /** G2-12 (additive, optional): data versions the adapter can serve. Only 'actual' exists until G2-13. */
+  dataVersions: z.array(z.enum(['actual', 'budget', 'forecast', 'scenario'])).optional()
 });
 export type AdapterCapabilities = z.infer<typeof AdapterCapabilitiesSchema>;

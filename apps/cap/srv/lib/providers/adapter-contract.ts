@@ -13,7 +13,7 @@
  *  - Throw only AdapterError for expected failures (typed codes below).
  *  - Records are transient: never persist or log them (ADR-002).
  */
-import type { FinanceRecord, AdapterCapabilities } from '@sria/contracts';
+import type { FinanceRecord, AdapterCapabilities, QualityFlag } from '@sria/contracts';
 import { SYNTHETIC_FINANCE_RECORDS_V2 } from '@sria/contracts';
 import type { FinanceDataProvider } from './finance-data-provider.ts';
 
@@ -29,6 +29,8 @@ export interface AdapterPage {
   records: FinanceRecord[];
   /** Present when more records exist. */
   nextCursor?: string;
+  /** G2-12 (additive, optional): data-quality findings the adapter made while reading this page. The data product adds them to provenance. */
+  qualityFlags?: QualityFlag[];
 }
 
 export interface AdapterContext {

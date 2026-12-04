@@ -28,14 +28,14 @@ import type {
 
 export interface PlannerConfig {
   maxSteps?: number;
-  resolvedSource?: 'mock' | 's4hana';
+  resolvedSource?: 'mock' | 's4hana' | 'fabric' | 'datasphere';
   tier?: EnvironmentTier;
   registry?: MetricGate;
 }
 
 export class Planner {
   private readonly _maxSteps: number;
-  private readonly _resolvedSource: 'mock' | 's4hana';
+  private readonly _resolvedSource: 'mock' | 's4hana' | 'fabric' | 'datasphere';
   private readonly _tier: EnvironmentTier;
   private readonly _registry: MetricGate;
 

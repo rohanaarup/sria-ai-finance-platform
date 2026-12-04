@@ -190,7 +190,7 @@ export class Observer {
     const prov = res.provenance as { qualityFlags?: Array<{ code: string; severity: string; message: string }> } | undefined;
     if (prov?.qualityFlags) {
       for (const f of prov.qualityFlags) {
-        if (f.code === 'MISSING_PERIOD' || f.code === 'DUPLICATE_POSTING_KEY' || f.code === 'ZERO_DENOMINATOR' || f.code === 'UNMAPPED_ACCOUNT' || f.code === 'CURRENCY_MIX') {
+        if (f.code === 'MISSING_PERIOD' || f.code === 'DUPLICATE_POSTING_KEY' || f.code === 'ZERO_DENOMINATOR' || f.code === 'UNMAPPED_ACCOUNT' || f.code === 'CURRENCY_MIX' || f.code === 'UNBALANCED_DOCUMENT' || f.code === 'MISSING_CURRENCY' || f.code === 'INVALID_PERIOD') {
           qualityWarnings.push(`${f.code}: ${f.message}`);
         }
       }

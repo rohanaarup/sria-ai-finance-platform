@@ -16,7 +16,12 @@ import type { EnvironmentTier } from '../lib/config/app-config.ts';
 import { parseSemicolonCsv } from '../semantic/runtime.ts';
 
 export interface AccessRow { tenantId: string; principalType: 'USER' | 'ROLE'; principalId: string; companyCode: string }
-export interface SourceRefRow { tenantId: string; alias: string; sourceType: string }
+export interface SourceRefRow {
+  tenantId: string; alias: string; sourceType: string;
+  /** G2-12 (all optional; references only, never secrets) */
+  endpointRef?: string | null; credentialRef?: string | null; capabilities?: string | null; ownerRole?: string | null;
+  dataClassification?: string | null; status?: string | null; verified?: boolean | null; verifiedAt?: string | null;
+}
 
 const DATA = resolve(dirname(fileURLToPath(import.meta.url)), '../../db/data/sria.finance-EntityAccess.csv');
 let accessRows: AccessRow[] = existsSync(DATA) ? (parseSemicolonCsv(readFileSync(DATA, 'utf8')) as any) : [];
@@ -31,7 +36,8 @@ export async function refreshAccessFromDb(db: any): Promise<void> {
   accessRows = await db.run(SELECT.from('sria.finance.EntityAccess'));
   const refs = await db.run(
     SELECT.from('sria.finance.DataSourceReferences as d').join('sria.finance.Workspaces as w').on('d.workspace_ID = w.ID')
-      .columns('w.organization_ID as tenantId', 'd.alias as alias', 'd.sourceType as sourceType')
+      .columns('w.organization_ID as tenantId', 'd.alias as alias', 'd.sourceType as sourceType', 'd.endpointRef as endpointRef', 'd.credentialRef as credentialRef',
+        'd.capabilities as capabilities', 'd.ownerRole as ownerRole', 'd.dataClassification as dataClassification', 'd.status as status', 'd.verified as verified', 'd.verifiedAt as verifiedAt')
   );
   sourceRefs = refs;
   loadedFromDb = true;
@@ -62,6 +68,14 @@ export function permittedEntities(p: Principal, tier: EnvironmentTier): Set<stri
     (r.principalType === 'USER' && r.principalId === p.userId) ||
     (r.principalType === 'ROLE' && p.roles.includes(r.principalId))
   ).map((r) => r.companyCode));
+}
+
+/**
+ * G2-12: every ACTIVE, non-mock connection of the tenant. The data product expects exactly one and
+ * refuses to guess when there are several. Rows that are DISABLED are ignored.
+ */
+export function tenantConnections(tenant: string): SourceRefRow[] {
+  return sourceRefs.filter((r) => r.tenantId === tenant && r.sourceType !== 'mock' && (r.status ?? 'ACTIVE') === 'ACTIVE');
 }
 
 /** S/4HANA destination alias configured for the tenant, if any. */

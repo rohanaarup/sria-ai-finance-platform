@@ -13,6 +13,8 @@
  *   production  production. Synthetic providers are rejected.
  */
 import { z } from 'zod';
+import { ReferenceSchema } from '@sria/contracts';
+import { parseAllowedHosts, invalidHostPatterns, hostMatchesAllowlist } from './egress.ts';
 
 export const ENVIRONMENT_TIERS = ['mock', 'local', 'pilot', 'production'] as const;
 export type EnvironmentTier = (typeof ENVIRONMENT_TIERS)[number];
@@ -26,10 +28,22 @@ export class ConfigError extends Error {
   }
 }
 
+/** One Microsoft Fabric SQL endpoint. Non-secret only: the client secret is read from the secret source at connect time. */
+const FabricEndpointSchema = z.object({
+  host: z.string().regex(/^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$/, 'host name only: no scheme, port, path or credentials'),
+  database: z.string().regex(/^[A-Za-z0-9_.-]{1,128}$/, 'database name'),
+  tenantId: z.string().regex(/^[A-Za-z0-9.-]{1,100}$/, 'directory (tenant) id or domain'),
+  clientId: z.string().regex(/^[A-Za-z0-9-]{1,100}$/, 'application (client) id'),
+  /** Alias of the secret (see FABRIC_CRED__<ALIAS> or the managed secret store). Defaults to the endpoint alias. */
+  credentialRef: ReferenceSchema.optional()
+}).strict();
+export type FabricEndpoint = z.infer<typeof FabricEndpointSchema>;
+
 const EnvSchema = z.object({
   NODE_ENV: z.string().optional(),
   APP_ENV_TIER: z.enum(ENVIRONMENT_TIERS).optional(),
-  FINANCE_DATA_PROVIDER: z.enum(['mock', 's4hana']).default('mock'),
+  // fabric / datasphere: G2-12 enterprise platforms. Datasphere is a fixture-only, labelled-not-live slot.
+  FINANCE_DATA_PROVIDER: z.enum(['mock', 's4hana', 'fabric', 'datasphere']).default('mock'),
   FINANCE_S4HANA_DESTINATION_NAME: z.string().min(1).optional(),
   // mock = deterministic test double · replay = recorded answers (CI) · openai/anthropic = live adapters
   // (azure-openai and gemini-api are accepted names but have no adapter yet; startup fails clearly if selected)
@@ -93,14 +107,43 @@ const EnvSchema = z.object({
   S4_LEDGER: z.string().regex(/^[A-Za-z0-9]{1,4}$/, 'ledger code, 1-4 characters').default('0L'),
   S4_AMOUNT_CONVENTION: z.enum(['INDICATOR', 'SIGNED_DEBIT_POSITIVE']).default('INDICATOR'),
   S4_REVENUE_ACCOUNTS: z.string().regex(/^\d{1,10}-\d{1,10}(,\d{1,10}-\d{1,10})*$/).default('400000-499999'),
-  S4_EXPENSE_ACCOUNTS: z.string().regex(/^\d{1,10}-\d{1,10}(,\d{1,10}-\d{1,10})*$/).default('500000-699999')
+  S4_EXPENSE_ACCOUNTS: z.string().regex(/^\d{1,10}-\d{1,10}(,\d{1,10}-\d{1,10})*$/).default('500000-699999'),
+  // ---- G2-12: Microsoft Fabric lakehouse (gold layer). No secret is ever read here. ----
+  // JSON object: { "<endpointRef>": { host, database, tenantId, clientId, credentialRef? } }
+  FABRIC_ENDPOINTS: z.string().optional(),
+  FABRIC_DEFAULT_ENDPOINT: z.string().regex(/^[A-Za-z][A-Za-z0-9_.-]{0,99}$/).default('default'),
+  // Egress allowlist (exact hosts or *.suffix). REQUIRED when any endpoint is configured; empty means nothing is allowed.
+  FABRIC_ALLOWED_HOSTS: z.string().optional(),
+  // Operator attestation that live conformance evidence exists (docs/data/FABRIC-FIELD-EVIDENCE.md). Pilot/production refuse an unverified fabric provider.
+  FABRIC_VERIFIED: z.enum(['true', 'false']).default('false'),
+  // CANDIDATE until fabric-discover evidence confirms it; allowlisted at startup, never taken from a request.
+  FABRIC_GOLD_VIEW: z.string().regex(/^[a-z][a-z0-9_]{0,40}(\.[a-z][a-z0-9_]{0,60})?$/, 'schema.view or view, lowercase letters, digits, underscore').default('gold.fin_journal_line'),
+  // CANDIDATE: the audience commonly used for the Fabric / Azure SQL endpoint; confirm against the live evidence.
+  FABRIC_TOKEN_SCOPE: z.string().regex(/^https:\/\/[A-Za-z0-9./-]+\/\.default$/).default('https://database.windows.net/.default'),
+  FABRIC_BALANCE_CHECK: z.enum(['on', 'off']).default('off'),
+  FABRIC_BAD_ROW_POLICY: z.enum(['flag', 'refuse']).default('flag'),
+  // Datasphere is NOT live: 'on' enables the fixture-backed slot in mock/local tiers only.
+  DATASPHERE_SLOT: z.enum(['on', 'off']).default('off')
 });
 
 export interface AppConfig {
   nodeEnv: string;
   tier: EnvironmentTier;
-  financeProvider: 'mock' | 's4hana';
+  financeProvider: 'mock' | 's4hana' | 'fabric' | 'datasphere';
   s4DestinationName?: string;
+  /** G2-12: Fabric lakehouse settings. Contains NO secrets (the client secret is read by the secret source at connect time). */
+  fabric: {
+    endpoints: Record<string, FabricEndpoint>;
+    defaultEndpoint: string;
+    allowedHosts: string[];
+    verified: boolean;
+    goldView: string;
+    tokenScope: string;
+    balanceCheck: boolean;
+    badRowPolicy: 'flag' | 'refuse';
+  };
+  /** G2-12: fixture-backed Datasphere slot (never live). */
+  datasphereSlot: boolean;
   aiProvider: 'mock' | 'replay' | 'openai' | 'anthropic' | 'azure-openai' | 'gemini-api';
   aiApiKey?: string;
   aiEndpoint?: string;
@@ -194,6 +237,38 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   if (e.FINANCE_DATA_PROVIDER === 's4hana' && !e.FINANCE_S4HANA_DESTINATION_NAME) {
     problems.push('FINANCE_S4HANA_DESTINATION_NAME is required when FINANCE_DATA_PROVIDER=s4hana');
   }
+  // ---- G2-12 platform rules ----
+  const fabricEndpoints: Record<string, FabricEndpoint> = {};
+  if (e.FABRIC_ENDPOINTS) {
+    let raw: unknown;
+    try { raw = JSON.parse(e.FABRIC_ENDPOINTS); } catch { raw = undefined; problems.push('FABRIC_ENDPOINTS is not valid JSON (expected an object of endpoint aliases; not echoed because it may contain sensitive text)'); }
+    if (raw !== undefined) {
+      const parsedEndpoints = z.record(z.string().regex(/^[A-Za-z][A-Za-z0-9_.-]{0,99}$/, 'endpoint alias'), FabricEndpointSchema).safeParse(raw);
+      if (!parsedEndpoints.success) {
+        // paths and messages only: never the offending values
+        for (const issue of parsedEndpoints.error.issues) problems.push(`FABRIC_ENDPOINTS.${issue.path.join('.')}: ${issue.message}`);
+      } else Object.assign(fabricEndpoints, parsedEndpoints.data);
+    }
+  }
+  const allowedHosts = parseAllowedHosts(e.FABRIC_ALLOWED_HOSTS);
+  const badPatterns = invalidHostPatterns(allowedHosts);
+  if (badPatterns.length) problems.push(`FABRIC_ALLOWED_HOSTS has invalid entries (exact host names or *.suffix only): ${badPatterns.join(', ')}`);
+  for (const [alias, ep] of Object.entries(fabricEndpoints)) {
+    if (!hostMatchesAllowlist(ep.host, allowedHosts)) problems.push(`FABRIC_ENDPOINTS.${alias}.host is not covered by FABRIC_ALLOWED_HOSTS (egress allowlist); list the host or a *.suffix pattern explicitly`);
+  }
+  if ((e.FINANCE_DATA_PROVIDER === 'fabric' || e.FINANCE_DATA_PROVIDER === 'datasphere') && e.DATA_PRODUCT !== 'on') {
+    problems.push(`FINANCE_DATA_PROVIDER=${e.FINANCE_DATA_PROVIDER} requires DATA_PRODUCT=on (platform sources are served only by the data product)`);
+  }
+  if (e.FINANCE_DATA_PROVIDER === 'fabric') {
+    if (!fabricEndpoints[e.FABRIC_DEFAULT_ENDPOINT]) problems.push(`FINANCE_DATA_PROVIDER=fabric requires FABRIC_ENDPOINTS to define the endpoint "${e.FABRIC_DEFAULT_ENDPOINT}" (FABRIC_DEFAULT_ENDPOINT)`);
+    if ((tier === 'pilot' || tier === 'production') && e.FABRIC_VERIFIED !== 'true') {
+      problems.push(`APP_ENV_TIER=${tier} cannot use an unverified fabric provider: complete the live checks in docs/data/FABRIC-FIELD-EVIDENCE.md, then set FABRIC_VERIFIED=true`);
+    }
+  }
+  if (e.FINANCE_DATA_PROVIDER === 'datasphere') {
+    if (tier === 'pilot' || tier === 'production') problems.push(`APP_ENV_TIER=${tier} cannot use the datasphere provider: it is a fixture-only slot and is not live`);
+    if (e.DATASPHERE_SLOT !== 'on') problems.push('FINANCE_DATA_PROVIDER=datasphere requires DATASPHERE_SLOT=on (a fixture-backed slot, labelled not live)');
+  }
   const p = e.AI_RUNTIME_PROVIDER;
   const isLive = p !== 'mock' && p !== 'replay';
   if (isLive) {
@@ -225,6 +300,11 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     tier,
     financeProvider: e.FINANCE_DATA_PROVIDER,
     s4DestinationName: e.FINANCE_S4HANA_DESTINATION_NAME,
+    fabric: {
+      endpoints: fabricEndpoints, defaultEndpoint: e.FABRIC_DEFAULT_ENDPOINT, allowedHosts, verified: e.FABRIC_VERIFIED === 'true',
+      goldView: e.FABRIC_GOLD_VIEW, tokenScope: e.FABRIC_TOKEN_SCOPE, balanceCheck: e.FABRIC_BALANCE_CHECK === 'on', badRowPolicy: e.FABRIC_BAD_ROW_POLICY
+    },
+    datasphereSlot: e.DATASPHERE_SLOT === 'on',
     aiProvider: e.AI_RUNTIME_PROVIDER,
     aiApiKey: e.AI_RUNTIME_API_KEY,
     aiEndpoint: e.AI_RUNTIME_ENDPOINT,
@@ -272,7 +352,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     dataProduct: e.DATA_PRODUCT === 'on',
     s4: { serviceRoot: e.S4_SERVICE_ROOT, entitySet: e.S4_ENTITY_SET, ledger: e.S4_LEDGER, amountConvention: e.S4_AMOUNT_CONVENTION, revenueAccounts: e.S4_REVENUE_ACCOUNTS, expenseAccounts: e.S4_EXPENSE_ACCOUNTS },
     bounds: { maxEntities: e.DP_MAX_ENTITIES, maxPeriods: e.DP_MAX_PERIODS, maxRows: e.DP_MAX_ROWS, timeoutMs: e.DP_TIMEOUT_MS },
-    isSynthetic: e.FINANCE_DATA_PROVIDER === 'mock' || !isLive
+    isSynthetic: e.FINANCE_DATA_PROVIDER === 'mock' || e.FINANCE_DATA_PROVIDER === 'datasphere' || !isLive
   };
 }
 

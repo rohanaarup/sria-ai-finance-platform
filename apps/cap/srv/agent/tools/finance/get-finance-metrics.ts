@@ -50,7 +50,7 @@ export const GetFinanceMetricsResultSchema = z.object({
   companyCode: z.string(),
   fiscalYear: z.number().int(),
   fiscalPeriod: z.string().optional(),
-  sourceType: z.enum(['mock', 's4hana']),
+  sourceType: z.enum(['mock', 's4hana', 'fabric', 'datasphere']),
   isSynthetic: z.boolean(),
   recordCount: z.number().int().nonnegative(),
   calculatedAt: z.string(),
@@ -77,7 +77,7 @@ export interface GetFinanceMetricsResult {
   companyCode: string;
   fiscalYear: number;
   fiscalPeriod?: string;
-  sourceType: 'mock' | 's4hana';
+  sourceType: 'mock' | 's4hana' | 'fabric' | 'datasphere';
   isSynthetic: boolean;
   recordCount: number;
   calculatedAt: string;

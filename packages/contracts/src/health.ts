@@ -18,7 +18,14 @@ export interface HealthStatusResponse {
     };
     dataProvider: {
       status: 'UP' | 'DOWN';
-      mode: 'mock' | 's4hana';
+      mode: 'mock' | 's4hana' | 'fabric' | 'datasphere';
+    };
+    /** G2-12: deployment-level view of the enterprise platforms (public; no tenant data, hosts or credentials). */
+    platforms?: {
+      status: 'UP' | 'DISABLED';
+      activeProvider: 'mock' | 's4hana' | 'fabric' | 'datasphere';
+      tier: 'mock' | 'local' | 'pilot' | 'production';
+      platforms: Array<{ type: 'fabric' | 'datasphere'; enabled: boolean; verified: boolean; live: boolean; note?: string }>;
     };
     aiEngine: {
       status: 'UP' | 'DOWN';

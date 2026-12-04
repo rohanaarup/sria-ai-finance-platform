@@ -38,6 +38,7 @@ import type {
   ConversationView,
   FeedbackEventView,
   MemorySnapshot,
+  PlatformType,
   PlanEditPatch,
   PreferenceKey,
   RunApprovalStatus,
@@ -209,10 +210,14 @@ export interface ExecutionResponse {
   error?: string;
 }
 
+/** Narrow a backend value to a platform type. (Kept local on purpose: this file has no local imports so it loads under the plain Node test runner. Same rule as provider-label.ts.) */
+const PLATFORM_TYPE_VALUES: readonly string[] = ['mock', 's4hana', 'fabric', 'datasphere'];
+const toPlatformType = (v: unknown): PlatformType | undefined => (typeof v === 'string' && PLATFORM_TYPE_VALUES.includes(v) ? (v as PlatformType) : undefined);
+
 export interface SystemHealthStatus {
   backendReachable: boolean;
   service: string;
-  providerMode: 'mock' | 's4hana';
+  providerMode: PlatformType;
   isSynthetic: boolean;
   statusMessage: string;
   aiProvider: string;
@@ -446,7 +451,7 @@ export function buildDemoMetricCatalog(): MetricCatalogEntry[] {
 /** Outcome of ExecutePlan (or the demo-mode local engine). */
 export interface ExecutionOutcome {
   results: MetricResult[];
-  sourceType: 'mock' | 's4hana';
+  sourceType: PlatformType;
   isSynthetic: boolean;
   /** Provenance v2 of the first tool result; absent for older backends (v1 only). */
   provenanceV2?: ProvenanceV2;
@@ -499,7 +504,7 @@ export function mergeMetricStatesIntoV2(v2: ProvenanceV2, metrics: readonly RawT
 export function parseExecutePlanResults(resultsJson: string, request: DashboardRequest): ExecutionOutcome {
   const rawResults = JSON.parse(resultsJson);
   const firstBatch = Array.isArray(rawResults) ? rawResults[0] : undefined;
-  const sourceType: 'mock' | 's4hana' = firstBatch?.sourceType || 'mock';
+  const sourceType: PlatformType = toPlatformType(firstBatch?.sourceType) ?? 'mock';
   const isSynthetic: boolean = firstBatch?.isSynthetic ?? true;
   const rawMetrics: any[] = Array.isArray(firstBatch?.metrics) ? firstBatch.metrics : [];
 
@@ -637,11 +642,9 @@ export class ApiClient {
       return {
         backendReachable: healthOk,
         service: healthData?.service || 'sria-cap-backend',
+        // the tenant's own source wins over the deployment default; anything unrecognised is shown as mock, never as a live platform
         providerMode:
-          providerData?.providerType === 's4hana' ||
-          healthData?.components?.dataProvider?.mode === 's4hana'
-            ? 's4hana'
-            : 'mock',
+          toPlatformType(providerData?.providerType) ?? toPlatformType(healthData?.components?.dataProvider?.mode) ?? 'mock',
         isSynthetic: providerData?.isSynthetic ?? true,
         statusMessage:
           providerData?.statusMessage ||

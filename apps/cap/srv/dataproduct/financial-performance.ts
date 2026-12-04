@@ -27,9 +27,13 @@ import { evaluateMetrics } from '../semantic/evaluate.ts';
 import { toApiNumber, toFixedString } from '../lib/finance/decimal.ts';
 import { MockSourceAdapter, AdapterError, adapterFromV1Provider } from '../lib/providers/adapter-contract.ts';
 import { createS4Adapter } from '../lib/providers/s4hana/index.ts';
+import { createFabricAdapter } from '../lib/providers/fabric/index.ts';
+import { DatasphereSourceAdapter } from '../lib/providers/datasphere/adapter.ts';
+import { ReferenceSchema } from '@sria/contracts';
 import type { FinanceSourceAdapter } from '../lib/providers/adapter-contract.ts';
 import type { FinanceDataProvider } from '../lib/providers/finance-data-provider.ts';
-import { permittedEntities, tenantSourceRef, ensureAccessLoaded } from './access.ts';
+import { permittedEntities, tenantConnections, ensureAccessLoaded } from './access.ts';
+import type { SourceRefRow } from './access.ts';
 
 export type { FinanceSourceAdapter, FinanceDataProvider };
 /** Anything a caller may inject as the data source (tests): a v2 adapter or a v1 provider. */
@@ -71,14 +75,54 @@ export interface DataProductOptions {
 
 const isAdapter = (s: DataSourceOverride): s is FinanceSourceAdapter => typeof (s as FinanceSourceAdapter).fetchPage === 'function';
 
-/** The adapter that serves a tenant: injected override, the tenant's DataSourceReference, or the configured default. */
-export function resolveAdapter(tenant: string, override?: DataSourceOverride): FinanceSourceAdapter {
+const isLiveTier = (t: EnvironmentTier) => t === 'pilot' || t === 'production';
+
+function platformUnavailable(message: string): never { throw new DataProductError('SOURCE_UNAVAILABLE', message); }
+
+/** Platform adapters throw AdapterError for configuration problems (missing endpoint, bad capabilities); present them as typed data-product errors. */
+function asPlatformAdapter(make: () => FinanceSourceAdapter): FinanceSourceAdapter {
+  try { return make(); } catch (e) {
+    if (e instanceof AdapterError) return platformUnavailable(`[${e.code}] ${e.message}`);
+    throw e;
+  }
+}
+
+function adapterForConnection(ref: SourceRefRow, cfg: ReturnType<typeof loadConfig>, tier: EnvironmentTier): FinanceSourceAdapter {
+  if (ref.sourceType === 's4hana') return createS4Adapter(ref.alias);
+  if (ref.sourceType !== 'fabric' && ref.sourceType !== 'datasphere') platformUnavailable(`The platform connection "${ref.alias}" has an unsupported type.`);
+  // references only: a URL, token or key in a reference field is refused, and never echoed
+  for (const v of [ref.endpointRef, ref.credentialRef]) {
+    if (v !== undefined && v !== null && v !== '' && !ReferenceSchema.safeParse(v).success) platformUnavailable(`The platform connection "${ref.alias}" holds an invalid reference; references must be aliases, never URLs, credentials or tokens.`);
+  }
+  if (ref.sourceType === 'datasphere') {
+    if (isLiveTier(tier)) platformUnavailable(`The platform connection "${ref.alias}" is a SAP Datasphere slot, which is fixture-only and not live; the ${tier} tier refuses it.`);
+    return new DatasphereSourceAdapter({ enabled: cfg.datasphereSlot });
+  }
+  if (isLiveTier(tier) && ref.verified !== true) platformUnavailable(`The platform connection "${ref.alias}" is not verified; the ${tier} tier refuses unverified platform connections (see docs/data/FABRIC-FIELD-EVIDENCE.md).`);
+  return asPlatformAdapter(() => createFabricAdapter({ alias: ref.alias, endpointRef: ref.endpointRef, credentialRef: ref.credentialRef, capabilities: ref.capabilities }, cfg));
+}
+
+/**
+ * The adapter that serves a tenant: injected override, the tenant's single ACTIVE connection
+ * (DataSourceReferences, G2-02/G2-12), or the configured default provider.
+ * Pilot and production refuse an unverified fabric connection and any datasphere slot.
+ */
+export function resolveAdapter(tenant: string, override?: DataSourceOverride, tierOverride?: EnvironmentTier): FinanceSourceAdapter {
   if (override) return isAdapter(override) ? override : adapterFromV1Provider(override);
-  const ref = tenantSourceRef(tenant);
-  if (ref) return createS4Adapter(ref.alias);
   const cfg = loadConfig();
-  // config validation guarantees a destination name when FINANCE_DATA_PROVIDER=s4hana
-  return cfg.financeProvider === 's4hana' ? createS4Adapter(cfg.s4DestinationName!) : new MockSourceAdapter();
+  const tier = tierOverride ?? cfg.tier;
+  const rows = tenantConnections(tenant);
+  if (rows.length > 1) platformUnavailable('More than one active platform connection is configured for this tenant; the data product refuses to guess which one to read. Disable all but one.');
+  if (rows[0]) return adapterForConnection(rows[0], cfg, tier);
+  switch (cfg.financeProvider) {
+    // config validation guarantees a destination name when FINANCE_DATA_PROVIDER=s4hana
+    case 's4hana': return createS4Adapter(cfg.s4DestinationName!);
+    case 'fabric': return asPlatformAdapter(() => createFabricAdapter({ alias: 'default' }, cfg));
+    case 'datasphere':
+      if (isLiveTier(tier)) platformUnavailable(`The ${tier} tier refuses the datasphere provider: it is a fixture-only slot and not live.`);
+      return new DatasphereSourceAdapter({ enabled: cfg.datasphereSlot });
+    default: return new MockSourceAdapter();
+  }
 }
 
 export function queryHash(q: DataProductQuery, tenant: string, adapterId: string): string {
@@ -144,7 +188,7 @@ export async function getPerformance(input: DataProductQueryInput, ctx: DataProd
   }
 
   // 4. source and run cache
-  const adapter = resolveAdapter(ctx.tenant, opts.source);
+  const adapter = resolveAdapter(ctx.tenant, opts.source, tier);
   const caps: AdapterCapabilities = adapter.capabilities();
   const hash = queryHash({ ...q, entities }, ctx.tenant, caps.adapterId);
   const cached = ctx.runCache?.get(hash);
@@ -161,6 +205,7 @@ export async function getPerformance(input: DataProductQueryInput, ctx: DataProd
   const timeout = timeoutCtl.signal;
   const signal = ctx.signal ? AbortSignal.any([ctx.signal, timeout]) : timeout;
   const records: FinanceRecord[] = [];
+  const adapterFlags: QualityFlag[] = []; // findings the adapter made while reading (G2-12)
   const retrievedAt = new Date().toISOString();
   try {
     let cursor: string | undefined;
@@ -172,6 +217,7 @@ export async function getPerformance(input: DataProductQueryInput, ctx: DataProd
         { cursor, pageSize: caps.maxPageSize, signal }
       );
       records.push(...page.records);
+      if (page.qualityFlags) adapterFlags.push(...page.qualityFlags);
       if (records.length > bounds.maxRows) {
         throw new DataProductError('TRUNCATION_REFUSED', `The query would read more than ${bounds.maxRows} source rows; narrow the company codes or periods. Partial results are never returned.`);
       }
@@ -218,6 +264,7 @@ export async function getPerformance(input: DataProductQueryInput, ctx: DataProd
     const cur = [...new Set(mine.map((r) => r.currency))];
     if (cur.length > 1) flags.push({ code: 'CURRENCY_MIX', severity: 'warning', message: `Company ${cc} has postings in ${cur.join(', ')}; results are reported per currency and not converted.`, companyCode: cc });
   }
+  flags.push(...adapterFlags);
   const unmapped = records.filter((r) => r.accountType === 'OTHER');
   if (unmapped.length) {
     const accounts = [...new Set(unmapped.map((r) => r.glAccount))].sort();

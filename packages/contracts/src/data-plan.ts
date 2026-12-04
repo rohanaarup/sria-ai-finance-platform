@@ -12,7 +12,7 @@ export const DataPlanStepSchema = z.object({
   targetMetrics: z.array(MetricIdEnum).min(1),
   dimensions: z.array(SupportedDimensionEnum),
   filters: RequestFiltersSchema.optional(),
-  sourceType: z.enum(['mock', 's4hana']),
+  sourceType: z.enum(['mock', 's4hana', 'fabric', 'datasphere']),
   estimatedRows: z.number().int().nonnegative().optional()
 }).strict();
 export type DataPlanStep = z.infer<typeof DataPlanStepSchema>;
@@ -30,7 +30,7 @@ export const DataPlanSchema = z.object({
   status: z.enum(['PLANNED', 'VALIDATED', 'EXECUTING', 'COMPLETED', 'FAILED']),
   steps: z.array(DataPlanStepSchema).min(1),
   createdAt: z.string().datetime(),
-  resolvedSource: z.enum(['mock', 's4hana']),
+  resolvedSource: z.enum(['mock', 's4hana', 'fabric', 'datasphere']),
   rejectionReason: z.string().optional()
 }).strict();
 export type DataPlan = z.infer<typeof DataPlanSchema>;

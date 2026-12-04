@@ -14,7 +14,7 @@ export interface CreateDashboardParams {
   specJson: string;
   metricIds?: string;
   dimensions?: string;
-  sourceType?: 'mock' | 's4hana';
+  sourceType?: 'mock' | 's4hana' | 'fabric' | 'datasphere';
 }
 
 export interface UpdateDashboardParams {

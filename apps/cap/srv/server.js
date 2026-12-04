@@ -73,7 +73,17 @@ cds.on('bootstrap', (app) => {
         database: { status: 'UP', dialect: cds.env.requires?.db?.kind || 'unknown' },
         dataProvider: { status: 'UP', mode: config.financeProvider },
         aiEngine: { status: 'UP', provider: config.aiProvider, mode: config.aiMode, model: config.aiMode === 'live' ? (config.aiModels.goal ?? null) : 'mock-goal-model-v2', approved: config.aiApproved || config.aiMode !== 'live' },
-        agentRuntime: { status: config.agentRuntime ? 'UP' : 'DISABLED', mode: config.agentRuntime ? 'on' : 'off' }
+        agentRuntime: { status: config.agentRuntime ? 'UP' : 'DISABLED', mode: config.agentRuntime ? 'on' : 'off' },
+        // G2-12: deployment-level only. Per-tenant connections are in the admin API; no hosts, aliases or credentials appear here.
+        platforms: {
+          status: config.financeProvider === 'fabric' || config.financeProvider === 'datasphere' || Object.keys(config.fabric.endpoints).length > 0 ? 'UP' : 'DISABLED',
+          activeProvider: config.financeProvider,
+          tier: config.tier,
+          platforms: [
+            { type: 'fabric', enabled: config.financeProvider === 'fabric' || Object.keys(config.fabric.endpoints).length > 0, verified: config.fabric.verified, live: Object.keys(config.fabric.endpoints).length > 0 && config.fabric.verified },
+            { type: 'datasphere', enabled: config.datasphereSlot, verified: false, live: false, note: 'fixture-only slot, not live' }
+          ]
+        }
       }
     });
   });

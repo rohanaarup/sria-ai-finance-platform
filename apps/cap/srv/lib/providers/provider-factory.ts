@@ -17,7 +17,7 @@ import { MockFinanceDataProvider } from './mock-finance-data-provider.ts';
 import { S4HanaODataFinanceDataProvider } from './s4hana-odata-provider.ts';
 import { loadConfig } from '../config/app-config.ts';
 
-export type ProviderType = 'mock' | 's4hana';
+export type ProviderType = 'mock' | 's4hana' | 'fabric' | 'datasphere';
 
 // Singleton holder
 let _instance: FinanceDataProvider | null = null;
@@ -36,6 +36,10 @@ export function getFinanceDataProvider(overrideType?: ProviderType): FinanceData
   const type: string = overrideType ?? loadConfig().financeProvider;
 
   switch (type) {
+    case 'fabric':
+    case 'datasphere':
+      // G2-12: platform sources are served only by the v2 adapter path (data product). Falling back to mock here would be a silent lie.
+      throw new Error(`FINANCE_DATA_PROVIDER=${type} is served only through the FinancialPerformance data product (v2 adapters); the v1 provider factory does not support it.`);
     case 's4hana': {
       const destinationName = process.env['FINANCE_S4HANA_DESTINATION_NAME'];
       console.log(`[ProviderFactory] Creating S4HanaODataFinanceDataProvider (BLOCKED) with destination="${destinationName ?? 'NOT_SET'}"`);

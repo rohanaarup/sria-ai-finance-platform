@@ -13,7 +13,8 @@ export default class AdminService extends cds.ApplicationService {
       AuditEvents: (t) => ({ organizationId: t }),
       EntityAccess: (t) => ({ tenantId: t }),
       ModelCalls: (t) => ({ tenantId: t }),
-      DataSourceReferences: (t) => ({ 'workspace.organization_ID': t })
+      DataSourceReferences: (t) => ({ 'workspace.organization_ID': t }),
+      PlatformConnections: (t) => ({ 'workspace.organization_ID': t })
     };
     for (const [entity, where] of Object.entries(filters)) {
       this.on('READ', entity, async (req: any, next: any) => {

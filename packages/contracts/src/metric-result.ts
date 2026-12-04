@@ -6,7 +6,7 @@ import { MetricIdEnum, SupportedDimensionEnum } from './finance-metrics.js';
  * Data Provenance Metadata Schema
  */
 export const ProvenanceMetadataSchema = z.object({
-  sourceType: z.enum(['mock', 's4hana']),
+  sourceType: z.enum(['mock', 's4hana', 'fabric', 'datasphere']),
   sourceSystem: z.string().min(1),
   retrievedAt: z.string().datetime(),
   calculationVersion: z.string().min(1),

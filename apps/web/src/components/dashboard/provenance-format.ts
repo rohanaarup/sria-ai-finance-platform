@@ -66,11 +66,18 @@ export function shortHash(hash: string, head = 8, tail = 4): string {
   return `${hash.slice(0, head)}…${hash.slice(-tail)}`;
 }
 
-/** "Synthetic" for mock/synthetic data, otherwise "Live SAP". */
+/**
+ * "Synthetic" for mock, simulated and fixture data; otherwise the platform it really came from.
+ * A lakehouse is never called "SAP" and a Datasphere fixture slot is never called live.
+ */
 export function sourceLabel(p: Pick<ProvenanceMetadata, 'sourceType' | 'isSynthetic' | 'v2'> | undefined): string {
   if (!p) return 'Unknown source';
-  const synthetic = p.v2 ? p.v2.isSynthetic || p.v2.sourceType === 'mock' : p.isSynthetic || p.sourceType === 'mock';
-  return synthetic ? 'Synthetic' : 'Live SAP';
+  const type = p.v2 ? p.v2.sourceType : p.sourceType;
+  const synthetic = p.v2 ? p.v2.isSynthetic || type === 'mock' : p.isSynthetic || type === 'mock';
+  if (synthetic) return 'Synthetic';
+  if (type === 's4hana') return 'Live SAP';
+  if (type === 'fabric') return 'Live lakehouse (Microsoft Fabric)';
+  return 'Unverified source';
 }
 
 /** Human-readable scope of a flag: "Company 1000 · P03 · total_revenue" or "All results". */

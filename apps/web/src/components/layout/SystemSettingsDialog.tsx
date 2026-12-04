@@ -4,6 +4,7 @@ import { Dialog } from '../ui/Dialog';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { modeLabel, modeTone } from '../ai/goal-format';
+import { providerLabel } from './provider-label';
 import type { ApprovedMetricSummary, SystemHealthStatus } from '../../services/api-client';
 
 interface SystemSettingsDialogProps {
@@ -70,7 +71,7 @@ export const SystemSettingsDialog: React.FC<SystemSettingsDialogProps> = ({
               <span>Finance Provider</span>
             </div>
             <div style={{ fontSize: 13, fontWeight: 600 }}>
-              {systemStatus?.providerMode === 's4hana' ? 'SAP S/4HANA OData' : 'Mock Synthetic Provider'}
+              {providerLabel(systemStatus?.providerMode)}
             </div>
           </div>
           <div

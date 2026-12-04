@@ -32,6 +32,7 @@ import { aiBadgeText, modeTone } from '../ai/goal-format';
 import { Popover } from '../ui/Popover';
 import { ApiClient } from '../../services/api-client';
 import type { SystemHealthStatus } from '../../services/api-client';
+import type { PlatformType } from '@sria/contracts';
 import { DemoModeBanner } from './DemoModeBanner';
 import type { ThemeMode } from '../../hooks/useTheme';
 
@@ -66,7 +67,7 @@ interface AppShellProps {
   onToggleTheme: () => void;
   systemStatus?: SystemHealthStatus | null;
   dataSourceSummary?: {
-    sourceType: 'mock' | 's4hana';
+    sourceType: PlatformType;
     sourceSystem: string;
     isSynthetic: boolean;
   };
