@@ -55,7 +55,7 @@ root tests/       tests 459  pass 459  fail 0
 
 **1,206 / 1,206 passing** (+55): cap +43 (secrets and OTLP 29, backup and restore 14), root +12 (platform faults and load).
 `npm run typecheck` exit 0 · `npm run build` exit 0 · `node scripts/security-sbom.mjs`: **512 files scanned, 0 secret findings**, SBOM 387 components. `npm audit` still reports the same 3 high advisories in `@sap/cds-dk` development tooling (GAP-09); no dependency was added or changed.
-CI for the G2-14 commit: typecheck, build and tests passed on Node 22 and 24; only the `npm audit` step failed (unchanged since G2-12).
+CI for the G2-14 commit (c5d3c29) and for this phase (afa0ea0): typecheck, build and tests passed on Node 22 and 24, and the evaluation gate passed; only the `npm audit` step failed (unchanged since G2-12, GAP-09).
 
 **Mutation checks** (to show the tests are not decorative): removing the tier rule, the oldest-record drop counter, and the alias and path-traversal guards each made the matching test fail; the files were restored and all 28 then passed. The backup tests deliberately damage a restored copy seven ways and require each to be reported.
 
