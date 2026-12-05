@@ -1,0 +1,78 @@
+name: Deploy (manual, approval-gated)
+
+# STATUS: WRITTEN BUT NEVER RUN. It cannot run to completion until the human steps G-BTP-1 (subaccount and
+# services) and G-CICD-1 (GitHub environments with required reviewers, and the deploy credentials) are done.
+# The preflight step stops the job with a clear message while they are not (GAP-27 and GAP-32).
+#
+# Design rules:
+#  - manual trigger only; nothing deploys on push
+#  - the full verification (typecheck, build, tests, secret scan) runs first, on the exact commit being deployed
+#  - the deploy job targets a GitHub *environment*; protect "production" (and "pilot") with required reviewers so a
+#    named human approves every deploy. That protection is configured in GitHub settings, not in this file.
+#  - credentials are environment secrets, read only by the preflight and deploy steps, never echoed
+#  - no `cf push` by hand: the same job is the only supported path
+#  - the Cloud Foundry CLI step is deliberately NOT written yet: its exact commands depend on the real subaccount,
+#    MTA extension descriptor and plan names, which do not exist. Writing them now would be a guess.
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Target environment (a GitHub environment of the same name must exist)'
+        required: true
+        type: choice
+        options: [pilot, production]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify the commit being deployed
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22.x'
+          cache: 'npm'
+      - run: npm ci
+      - run: npm run build --workspace=packages/contracts
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm run test
+      - name: Secret scan (gating)
+        run: node scripts/security-sbom.mjs
+
+  deploy:
+    name: Deploy to ${{ inputs.environment }}
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Preflight (names only; values are never printed)
+        env:
+          CF_API: ${{ secrets.CF_API }}
+          CF_ORG: ${{ secrets.CF_ORG }}
+          CF_SPACE: ${{ secrets.CF_SPACE }}
+          CF_USERNAME: ${{ secrets.CF_USERNAME }}
+          CF_PASSWORD: ${{ secrets.CF_PASSWORD }}
+        run: |
+          missing=""
+          for v in CF_API CF_ORG CF_SPACE CF_USERNAME CF_PASSWORD; do
+            if [ -z "${!v}" ]; then missing="$missing $v"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::BLOCKED: the '${{ inputs.environment }}' environment is not configured. Missing secrets:$missing"
+            echo "Complete G-BTP-1 and G-CICD-1 (docs/deployment/PRODUCTION-RELEASE-PLAN.md), then re-run."
+            exit 1
+          fi
+      - name: Build and deploy
+        run: |
+          echo "::error::NOT IMPLEMENTED: the MTA build and Cloud Foundry deploy steps are written after G-BTP-1 provides a real subaccount (GAP-27)."
+          exit 1

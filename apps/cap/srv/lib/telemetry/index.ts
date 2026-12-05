@@ -11,10 +11,13 @@ import { StructuredLogger } from './structured-logger.ts';
 import { MetricsCollector, CostCapExceededError } from './metrics-collector.ts';
 import { evaluateOperationalAlerts } from './alerts.ts';
 import { runAuditCompletenessCheck } from './audit-checker.ts';
+import { OtlpHttpLogExporter, type OtlpStats } from './otlp-exporter.ts';
+import { createSecretSource } from '../secrets/index.ts';
 
 export { StructuredLogger, redactLogText, sanitizeLogAttrs } from './structured-logger.ts';
 export { MetricsCollector, CostCapExceededError, computePercentile } from './metrics-collector.ts';
 export { evaluateOperationalAlerts } from './alerts.ts';
+export { OtlpHttpLogExporter, otlpLogsUrl, toLogRecord } from './otlp-exporter.ts';
 export { runAuditCompletenessCheck, checkRunCompletenessRecord } from './audit-checker.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -23,6 +26,29 @@ const repoRoot = resolve(here, '../../../../..');
 export class TelemetryRuntime {
   readonly logger: StructuredLogger;
   readonly metrics: MetricsCollector;
+  private exporter: OtlpHttpLogExporter | null = null;
+  private exporterEndpoint: string | null = null;
+
+  /** Export status for /health and the quality view: no endpoint, token or error text beyond a fixed phrase. */
+  exportStatus(): { sink: string; exporting: boolean; stats?: OtlpStats } {
+    return { sink: this.logger.sink, exporting: this.exporter !== null, ...(this.exporter ? { stats: this.exporter.stats() } : {}) };
+  }
+
+  /** Send what is queued (used by shutdown and tests). */
+  async flushExport(): Promise<void> { await this.exporter?.flush(); }
+
+  private syncExporter(cfg: ReturnType<typeof getConfig>): void {
+    const wanted = cfg.telemetry.sink === 'otlp_http' && cfg.telemetry.endpoint ? cfg.telemetry.endpoint : null;
+    if (wanted === this.exporterEndpoint) return;
+    void this.exporter?.close();
+    this.exporter = null; this.exporterEndpoint = wanted;
+    if (!wanted) return;
+    const secrets = createSecretSource(cfg);
+    const ref = cfg.telemetry.authRef;
+    this.exporter = new OtlpHttpLogExporter({ endpoint: wanted, authToken: ref ? () => secrets.get(ref) : undefined });
+    const ex = this.exporter;
+    this.logger.configure({ onExternalEmit: (payload) => ex.emit(payload) });
+  }
 
   constructor() {
     this.logger = new StructuredLogger({ sink: 'memory' });
@@ -39,6 +65,7 @@ export class TelemetryRuntime {
         sink: cfg.telemetry.sink,
         endpoint: cfg.telemetry.endpoint,
       });
+      this.syncExporter(cfg);
       this.metrics.configure({
         sink: cfg.telemetry.sink,
         btpSinkConfigured: btpConfigured,

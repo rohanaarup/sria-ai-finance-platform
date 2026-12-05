@@ -2,6 +2,7 @@ import cds from '@sap/cds';
 import { randomUUID } from 'node:crypto';
 import { getConfig } from './lib/config/app-config.ts';
 import { getTelemetryRuntime } from './lib/telemetry/index.ts';
+import { describeSecretSource } from './lib/secrets/index.ts';
 import { registerAgentSseRoute } from './agent/events/sse.ts';
 import { getRunEngine } from './agent/runtime/run-engine.ts';
 
@@ -74,6 +75,9 @@ cds.on('bootstrap', (app) => {
         dataProvider: { status: 'UP', mode: config.financeProvider },
         aiEngine: { status: 'UP', provider: config.aiProvider, mode: config.aiMode, model: config.aiMode === 'live' ? (config.aiModels.goal ?? null) : 'mock-goal-model-v2', approved: config.aiApproved || config.aiMode !== 'live' },
         agentRuntime: { status: config.agentRuntime ? 'UP' : 'DISABLED', mode: config.agentRuntime ? 'on' : 'off' },
+        // G2-15: how credentials are read and whether telemetry is leaving the process. Kinds and counters only: no path, endpoint, alias or error text.
+        secrets: describeSecretSource(config),
+        telemetry: (() => { const x = getTelemetryRuntime().exportStatus(); return { sink: x.sink, exporting: x.exporting, ...(x.stats ? { sent: x.stats.sent, failed: x.stats.failed, dropped: x.stats.dropped, queued: x.stats.queued } : {}) }; })(),
         // G2-12: deployment-level only. Per-tenant connections are in the admin API; no hosts, aliases or credentials appear here.
         platforms: {
           status: config.financeProvider === 'fabric' || config.financeProvider === 'datasphere' || Object.keys(config.fabric.endpoints).length > 0 ? 'UP' : 'DISABLED',

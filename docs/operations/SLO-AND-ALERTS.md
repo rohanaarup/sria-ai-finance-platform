@@ -55,3 +55,12 @@ Evaluated continuously by `evaluateOperationalAlerts()` (`apps/cap/srv/lib/telem
 - **Relax ratcheting eval gate to non-blocking audit mode during emergency hotfix:** `EVAL_GATE_MODE=report_only` (default `enforce`)
 - **Emergency cap adjustment:** `COST_CAP_PER_RUN_USD` / `COST_CAP_TENANT_DAILY_USD` in environment variables (takes effect on process restart).
 
+
+---
+
+## 5. Platform data and telemetry export (added in G2-15)
+
+- **Freshness.** Every platform answer carries `provenance.freshness` (age and a time-to-live; the lakehouse adapter default is 900 seconds) and a `stale` flag when the age exceeds it. This is surfaced to users and to the model digest. **No alert rule fires on platform staleness yet, and no platform freshness SLO has been agreed with Finance (GAP-35).**
+- **Platform errors.** `[UNAVAILABLE]`, `[THROTTLED]`, `[AUTH]` and `[TIMEOUT]` reach users as clear messages and count toward the run failure rate, so `ALERT_FAILURE_RATE_SPIKE` covers a platform outage indirectly. There is no platform-specific alert (GAP-35).
+- **Telemetry export.** With `TELEMETRY_SINK=otlp_http`, `/health` reports `sent`, `failed`, `dropped` and `queued`. `failed` growing or `dropped` above zero means records are not reaching the collector; the service itself is unaffected. This signal is **not** an alert rule yet (GAP-35).
+- **Load figures** from the simulator test (`tests/reliability/platform-faults.test.ts`): 300 concurrent reads across two tenants, 0 wrong answers, p50 about 340 ms and p95 about 520 ms on the development machine. These are **not** production latency: there is no network and no real platform (GAP-33).

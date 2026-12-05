@@ -4,7 +4,7 @@
 
 Rules this register follows: no secrets, no real financial data, no personal data. Simulated or synthetic results are never described as live. A gap is closed only when the evidence named in the last column exists.
 
-_Last updated: 2026-12-05 (after G2-14). Phases G2-14 and G2-15 append their gaps below as they are built._
+_Last updated: 2026-12-05 (after G2-15). Phases G2-14 and G2-15 append their gaps below as they are built._
 
 ## Phase status (honest)
 
@@ -13,7 +13,7 @@ _Last updated: 2026-12-05 (after G2-14). Phases G2-14 and G2-15 append their gap
 | G2-12 Enterprise data foundation | 13th | Yes (commits c869cc2, a132c91, e31a4d0) | **Simulator only** | **No.** Live criterion G2-12.8, the live part of G2-12.7 and the Finance review (G2-12.1) are pending |
 | G2-13 Data versions, variance, BI parity | 14th | Yes | **Synthetic data and simulators only** | **No.** No Power BI model, no Finance-signed examples, no budget source |
 | G2-14 BI-aware agent experience | 15th | Yes (tools, policy, registry, embed stub, links, honest labels) | **Synthetic data and stand-ins only** | **No.** Goal data-version slot, D11 evaluation and live gate, real embedding, browser/accessibility tests and SAC are not done |
-| G2-15 | 16th | _not started_ | | |
+| G2-15 Production readiness | 16th | Yes, for everything that needs no account: secret-source rules, OTLP log exporter, backup/restore drill, platform fault and load tests, workflows, runbooks, threat model | **Simulator, loopback server and SQLite development database only** | **No.** Nothing is deployed, no production store, identity, secret store, collector or approver exists; the go-live checklist is unsigned |
 
 "Complete" means every acceptance criterion has its evidence. "Built" means the code, tests and documents exist and pass against stand-ins.
 
@@ -49,6 +49,18 @@ Type: **HUMAN** (needs an account, a person's action, or a sign-off) · **DECISI
 | GAP-24 | G2-14 | HUMAN | No BI report is registered in any tenant; `BiReportReferences` rows must be created by database row and the links have never been opened in Power BI or SAC | Link-out proof | You (BI developer) | Register one real report link in a pilot tenant; a signed-in user opens it; record in the G2-14 report |
 | GAP-25 | G2-14 | LIMIT | No browser test and no accessibility (axe) run: the web test runner has no DOM, so React components are not render-tested. Only the pure presentation rules (18 tests) are tested | UI and accessibility claims | Claude Code | Playwright spec `bi-experience.spec.ts` with axe, run in CI |
 | GAP-26 | G2-14 | LIMIT | Provenance was **not** bumped to a literal v3; only additive fields exist (`dataVersion`, plan view name). SAC links are not exercised (D-25) | Strict provenance versioning; SAC | — | Bump only when a consumer needs it; SAC after entitlement is verified |
+| GAP-27 | G2-15 | HUMAN | **No production BTP subaccount**, no managed secret store, no identity trust or role collections; `deploy.yml` has never run and its Cloud Foundry steps are not written (they would be guesses). The secret source supports a file mount only; no client for a specific managed service (for example Credential Store) | Any deployment, real secret rotation, personas check | You / BTP admin | Guides G-BTP-1, G-IDP-1, G-SEC-1; send non-secret names (checkpoints); then Claude Code writes the MTA build and deploy steps and runs them once |
+| GAP-28 | G2-15 | DECISION | **D-27** production persistence undecided; **no HANA Cloud** entitlement. Backup/restore drill ran only on the SQLite development database (31 tables, 873 rows, 75 ms) | Durable store, rollback rehearsal, a real recovery time | Sponsor + BTP admin | Decide D-27; provision; deploy schema; run the full suite and the restore drill there; record the time |
+| GAP-29 | G2-15 | DECISION | **D-19/D-20/D-29**: no alert routing target, no on-call, no incident or operations owners named, no agreed recovery or freshness targets. Six alert rules are unit-tested only | Calling anything operated | Operations lead + sponsor | Name owners; configure routing; run a staged alert that reaches a person |
+| GAP-30 | G2-15 | HUMAN | **No OTLP collector** and no BTP Cloud Logging: the exporter is proven on a loopback test server only. BTP Cloud Logging expects mutual TLS, which is not implemented | Telemetry reaching a real sink | You / BTP admin | Provide collector endpoint and token alias (D-19); run one export and confirm receipt; add mTLS if BTP requires it |
+| GAP-31 | G2-15 | FOLLOW-UP | Telemetry export is **logs only**: metrics and traces are not exported | Dashboards and traces in an operations tool | Claude Code | Add OTLP metrics/traces when a collector exists to verify against |
+| GAP-32 | G2-15 | HUMAN | GitHub environments (`pilot`, `production`) with required reviewers and deploy secrets (`CF_API`, `CF_ORG`, `CF_SPACE`, `CF_USERNAME`, `CF_PASSWORD`) are not configured; branch protection is not reviewed | Approval-gated deployment | Repository admin | Guide G-CICD-1; then run `deploy.yml` end to end once |
+| GAP-33 | G2-15 | LIMIT | Load and fault results are **simulator-only** (no network, no real platform, no real token expiry or capacity). Stated SLO compliance with real adapters is therefore unproven | The SLO acceptance criterion | Claude Code + You | Re-run `platform-faults.test.ts` load figures and a live load test once a lakehouse exists |
+| GAP-34 | G2-15 | HUMAN | **Penetration test** not run or scheduled; threat model v2 has no Security owner review; no external review | Go-live security criterion | Security owner | Nominate; review `THREAT-MODEL-V2.md`; schedule test; track findings |
+| GAP-35 | G2-15 | FOLLOW-UP | No alert rule for platform staleness, circuit-open state or telemetry export failure; no platform freshness SLO agreed | Platform-specific alerting | Claude Code + Finance | Agree the SLO, then add rules and a staged test |
+| GAP-36 | G2-15 | FOLLOW-UP | No read-only operations/admin view for platform health, freshness and cost; `/health` carries the configuration signals only. No Ops-only health endpoint beyond `/health` | Operator visibility in the UI | Claude Code | Build once there are real platforms to display |
+| GAP-37 | G2-15 | LIMIT | The `SECRET_ENV_EXCEPTION` flag exists so a first pilot can run on environment secrets; it must be removed from the production configuration. The secret rule applies only when a lakehouse endpoint or authenticated telemetry is configured; other credentials (for example the AI provider key) are still read from environment variables | Production secret hygiene | Security owner | Remove the flag; extend the rule to the AI key when the managed store exists |
+| GAP-38 | G2-15 | LIMIT | Live-model evaluation gates and the nightly live evaluation run only when a model credential is configured; none is, so they report replay results | The "live-model gates reported" criterion | You | Approve a provider (D-08/D-09, see docs/ai/PROVIDER-APPROVAL.md) and configure its key in the secret store |
 
 ## How to read a closed gap
 

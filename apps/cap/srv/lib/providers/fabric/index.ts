@@ -13,7 +13,8 @@ import { FabricLakehouseAdapter } from './fabric-adapter.ts';
 import type { PlatformAuditEvent } from './fabric-adapter.ts';
 import { TdsTransport } from './sql-transport.ts';
 import type { SqlTransport } from './sql-transport.ts';
-import { ClientCredentialsTokenSource, EnvSecretSource } from './token-source.ts';
+import { ClientCredentialsTokenSource } from './token-source.ts';
+import { createSecretSource } from '../../secrets/index.ts';
 import type { SecretSource } from './token-source.ts';
 
 export { FabricLakehouseAdapter } from './fabric-adapter.ts';
@@ -86,7 +87,7 @@ export function createFabricTransport(endpointRef: string, credentialRef: string
     label: endpointRef, host: ep.host, database: ep.database, allowedHosts: cfg.fabric.allowedHosts,
     tokenSource: new ClientCredentialsTokenSource({
       tenantId: ep.tenantId, clientId: ep.clientId, credentialRef: credentialRef ?? ep.credentialRef ?? endpointRef,
-      scope: cfg.fabric.tokenScope, secrets: secretSource ?? new EnvSecretSource()
+      scope: cfg.fabric.tokenScope, secrets: secretSource ?? createSecretSource(cfg)
     })
   });
 }

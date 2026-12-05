@@ -131,7 +131,15 @@ const EnvSchema = z.object({
   // and is refused in pilot/production; a real provider needs verified capacity (decision D-24).
   BI_EMBED: z.enum(['on', 'off']).default('off'),
   BI_EMBED_PROVIDER: z.enum(['stub']).default('stub'),
-  BI_EMBED_TTL_SECONDS: z.coerce.number().int().min(30).max(600).default(300)
+  BI_EMBED_TTL_SECONDS: z.coerce.number().int().min(30).max(600).default(300),
+  // G2-15: where platform credentials and the telemetry token are read from. 'env' is for developer machines (a pilot/production tier
+  // refuses it unless SECRET_ENV_EXCEPTION=true records an explicit exception); 'file' reads files that a managed secret store mounts
+  // (one file per alias), re-read on every use so a rotation needs no restart.
+  SECRET_SOURCE: z.enum(['env', 'file']).default('env'),
+  SECRET_FILE_DIR: z.string().min(1).optional(),
+  SECRET_ENV_EXCEPTION: z.enum(['true', 'false']).default('false'),
+  // Alias of the secret holding the bearer token for the OTLP endpoint (optional; the endpoint may be authenticated at the network level).
+  TELEMETRY_AUTH_REF: z.string().regex(/^[A-Za-z][A-Za-z0-9_.-]{0,99}$/).optional()
 });
 
 export interface AppConfig {
@@ -198,6 +206,7 @@ export interface AppConfig {
   telemetry: {
     sink: 'memory' | 'console' | 'ndjson' | 'otlp_http' | 'btp_cloud_logging';
     endpoint?: string;
+    authRef?: string;
     costCapPerRunUsd: number;
     costCapTenantDailyUsd: number;
     sloP50LatencyMs: number;
@@ -206,6 +215,8 @@ export interface AppConfig {
     sloMinCompletionRate: number;
     evalGateMode: 'enforce' | 'report_only';
   };
+  /** G2-15: secret source (never the secrets themselves). */
+  secrets: { source: 'env' | 'file'; fileDir?: string; envException: boolean };
   corsAllowedOrigins: string[];
   /** G2-01: semantic layer drives gate and formulas; 'off' = legacy hard-coded catalog (rollback). */
   semanticLayer: boolean;
@@ -298,6 +309,19 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   if ((e.TELEMETRY_SINK === 'otlp_http' || e.TELEMETRY_SINK === 'btp_cloud_logging') && !e.TELEMETRY_ENDPOINT) {
     problems.push(`TELEMETRY_ENDPOINT is required when TELEMETRY_SINK=${e.TELEMETRY_SINK}`);
   }
+  // G2-15 secret handling and telemetry transport rules
+  if (e.SECRET_SOURCE === 'file' && !e.SECRET_FILE_DIR) problems.push('SECRET_FILE_DIR is required when SECRET_SOURCE=file');
+  // Applies only when something actually needs a platform credential (a lakehouse endpoint or an authenticated telemetry endpoint).
+  const needsPlatformSecret = Object.keys(fabricEndpoints).length > 0 || Boolean(e.TELEMETRY_AUTH_REF);
+  if ((tier === 'pilot' || tier === 'production') && e.SECRET_SOURCE === 'env' && e.SECRET_ENV_EXCEPTION !== 'true' && needsPlatformSecret) {
+    problems.push(`APP_ENV_TIER=${tier} cannot read platform credentials from environment variables: use SECRET_SOURCE=file with a managed secret store mount, or record an explicit exception with SECRET_ENV_EXCEPTION=true`);
+  }
+  if (e.TELEMETRY_SINK === 'otlp_http' && e.TELEMETRY_ENDPOINT) {
+    const u = new URL(e.TELEMETRY_ENDPOINT);
+    if (u.username || u.password) problems.push('TELEMETRY_ENDPOINT must not contain credentials: use TELEMETRY_AUTH_REF');
+    if ((tier === 'pilot' || tier === 'production') && u.protocol !== 'https:') problems.push(`APP_ENV_TIER=${tier} requires an https TELEMETRY_ENDPOINT`);
+  }
+  if (e.TELEMETRY_AUTH_REF && e.TELEMETRY_SINK !== 'otlp_http') problems.push('TELEMETRY_AUTH_REF is only used with TELEMETRY_SINK=otlp_http');
   if (problems.length) throw new ConfigError(problems);
 
   let corsAllowedOrigins: string[];
@@ -355,6 +379,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     telemetry: {
       sink: e.TELEMETRY_SINK,
       endpoint: e.TELEMETRY_ENDPOINT,
+      authRef: e.TELEMETRY_AUTH_REF,
       costCapPerRunUsd: e.COST_CAP_PER_RUN_USD,
       costCapTenantDailyUsd: e.COST_CAP_TENANT_DAILY_USD,
       sloP50LatencyMs: e.SLO_P50_LATENCY_MS,
@@ -363,6 +388,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       sloMinCompletionRate: e.SLO_MIN_COMPLETION_RATE,
       evalGateMode: e.EVAL_GATE_MODE
     },
+    secrets: { source: e.SECRET_SOURCE, fileDir: e.SECRET_FILE_DIR, envException: e.SECRET_ENV_EXCEPTION === 'true' },
     corsAllowedOrigins,
     semanticLayer: e.SEMANTIC_LAYER === 'on',
     dataProduct: e.DATA_PRODUCT === 'on',
