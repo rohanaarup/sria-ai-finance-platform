@@ -24,6 +24,7 @@ export * from './dashboard-spec.js';
 // Synthetic Golden Fixtures
 export * from './fixtures/synthetic-fixtures.js';
 export * from './fixtures/synthetic-fixtures-v2.js';
+export * from './fixtures/synthetic-plan-v1.js';
 
 // Semantic layer (G2-01): metric versions, formulas, lineage, glossary
 export * from './semantic.js';
@@ -31,6 +32,8 @@ export * from './semantic.js';
 // Data product (G2-02): FinancialPerformance query/result, provenance v2, quality flags, adapter capabilities
 export * from './data-product.js';
 export * from './platform.js';
+export * from './data-version.js';
+export * from './variance.js';
 
 // G2-04: AgentGoal and evaluation case formats
 export * from './agent-goal.js';

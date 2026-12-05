@@ -14,13 +14,13 @@
  * The tenant comes only from the verified request context, and every returned row is checked to carry it.
  */
 import { createHash } from 'node:crypto';
-import type { AdapterCapabilities, QualityFlag, QueryPlan } from '@sria/contracts';
+import type { AdapterCapabilities, QualityFlag, QueryPlan, PlanVersion } from '@sria/contracts';
 import { GOLD_MAX_PAGE } from '@sria/contracts';
 import { AdapterError } from '../adapter-contract.ts';
 import type { FinanceSourceAdapter, AdapterQuery, AdapterPage, AdapterContext } from '../adapter-contract.ts';
 import type { FinanceRecord } from '@sria/contracts';
 import { makePlan } from '../../../dataproduct/platform/query-plan.ts';
-import { buildStatement, buildPing } from '../../../dataproduct/platform/query-builder.ts';
+import { buildStatement, buildPing, VIEW_PATTERN } from '../../../dataproduct/platform/query-builder.ts';
 import type { BuiltStatement, Dialect } from '../../../dataproduct/platform/query-builder.ts';
 import { validateStatement, QueryPolicyError } from '../../../dataproduct/platform/query-validator.ts';
 import { flagsFromFindings } from '../../../dataproduct/platform/gold-quality.ts';
@@ -38,6 +38,9 @@ export interface FabricAdapterOptions {
   transport: SqlTransport;
   /** The allowlisted gold view (configuration, never a request value). */
   view: string;
+  /** G2-13: the allowlisted plan view and whether this connection may serve plan versions (off unless proven). */
+  planView?: string;
+  planVersions?: boolean;
   dialect?: Dialect;
   maxPageSize?: number;
   callTimeoutMs?: number;
@@ -78,6 +81,7 @@ export class FabricLakehouseAdapter implements FinanceSourceAdapter {
       breaker: { failureThreshold: 5, openMs: 30_000 }, healthTtlMs: 30_000, freshnessTtlSeconds: 900, ...options
     };
     if (this.o.maxPageSize > GOLD_MAX_PAGE) throw new Error(`maxPageSize may not exceed ${GOLD_MAX_PAGE}`);
+    if (this.o.planVersions && !VIEW_PATTERN.test(this.o.planView ?? 'gold.fin_plan_line')) throw new Error('planView is not an allowlisted identifier');
   }
 
   capabilities(): AdapterCapabilities {
@@ -87,7 +91,8 @@ export class FabricLakehouseAdapter implements FinanceSourceAdapter {
       isSynthetic: this.o.transport.simulated || this.o.isSynthetic === true,
       dimensions: ['company_code', 'fiscal_period', 'business_unit'], pushdownFilters: ['companyCodes', 'fiscalYear', 'periodRange', 'businessUnit'],
       maxPageSize: this.o.maxPageSize, supportsAbort: true, freshnessTtlSeconds: this.o.freshnessTtlSeconds,
-      queryLanguage: 'tsql', dataVersions: ['actual']
+      queryLanguage: 'tsql', dataVersions: this.o.planVersions ? ['actual', 'budget', 'forecast', 'scenario'] : ['actual'],
+      ...(this.o.planVersions ? { planApiName: `gold view ${this.o.planView ?? 'gold.fin_plan_line'}` } : {})
     };
   }
 
@@ -114,8 +119,13 @@ export class FabricLakehouseAdapter implements FinanceSourceAdapter {
     if (opts.cursor !== undefined && !/^o:\d{1,8}$/.test(opts.cursor)) throw new AdapterError('BAD_QUERY', `Invalid cursor "${opts.cursor}"`);
     const offset = opts.cursor ? Number(opts.cursor.slice(2)) : 0;
     if (opts.signal?.aborted) throw new AdapterError('ABORTED', 'The request was cancelled.');
-    const plan = this.plan('journal_lines', q, ctx, { offset, pageSize: opts.pageSize });
-    const stmt = this.statement(plan, ctx);
+    // G2-13: a plan version is read from the plan view only, and only if this connection is allowed to; never answered with actuals
+    const version = q.dataVersion ?? 'actual';
+    const isPlan = version !== 'actual';
+    if (isPlan && !this.o.planVersions) throw new AdapterError('BAD_QUERY', `The data version "${version}" is not available from this source.`);
+    const view = isPlan ? (this.o.planView ?? 'gold.fin_plan_line') : this.o.view;
+    const plan = this.plan(isPlan ? 'plan_lines' : 'journal_lines', q, ctx, { offset, pageSize: opts.pageSize });
+    const stmt = this.statement(plan, ctx, view);
 
     const raw = await this.execute(stmt, ctx, opts.signal);
     if (raw.length > opts.pageSize + 1) throw new AdapterError('MALFORMED', 'The platform returned more rows than requested.');
@@ -126,7 +136,7 @@ export class FabricLakehouseAdapter implements FinanceSourceAdapter {
     const findings: RowFinding[] = [];
     let invalid = 0;
     for (const row of rows) {
-      const m = mapGoldRow(row, { tenant: ctx.tenant });
+      const m = mapGoldRow(row, { tenant: ctx.tenant, ...(isPlan ? { dataVersion: version as PlanVersion } : {}) });
       findings.push(...m.findings);
       if (m.record) records.push(m.record); else invalid++;
     }
@@ -134,7 +144,7 @@ export class FabricLakehouseAdapter implements FinanceSourceAdapter {
 
     // ---- optional document balance check, once per read (first page) ----
     const unbalanced: UnbalancedFinding[] = [];
-    if (this.o.documentBalanceCheck && offset === 0) {
+    if (this.o.documentBalanceCheck && offset === 0 && !isPlan) {
       const bplan = this.plan('unbalanced_documents', q, ctx, { offset: 0, pageSize: BALANCE_CAP });
       const braw = await this.execute(this.statement(bplan, ctx), ctx, opts.signal);
       const atLeast = braw.length > BALANCE_CAP;
@@ -156,7 +166,7 @@ export class FabricLakehouseAdapter implements FinanceSourceAdapter {
     };
   }
 
-  private plan(template: 'journal_lines' | 'unbalanced_documents', q: AdapterQuery, ctx: AdapterContext, page: { offset: number; pageSize: number }): QueryPlan {
+  private plan(template: 'journal_lines' | 'unbalanced_documents' | 'plan_lines', q: AdapterQuery, ctx: AdapterContext, page: { offset: number; pageSize: number }): QueryPlan {
     try {
       return makePlan(template, q, ctx.tenant, page);
     } catch (e) {
@@ -166,10 +176,10 @@ export class FabricLakehouseAdapter implements FinanceSourceAdapter {
     }
   }
 
-  private statement(plan: QueryPlan, ctx: AdapterContext): BuiltStatement {
+  private statement(plan: QueryPlan, ctx: AdapterContext, view: string = this.o.view): BuiltStatement {
     try {
-      const stmt = buildStatement(plan, { dialect: this.o.dialect, view: this.o.view });
-      validateStatement(stmt, { expectedTenant: ctx.tenant, allowedView: this.o.view, plan, maxLimit: this.o.maxPageSize > BALANCE_CAP ? this.o.maxPageSize : BALANCE_CAP });
+      const stmt = buildStatement(plan, { dialect: this.o.dialect, view });
+      validateStatement(stmt, { expectedTenant: ctx.tenant, allowedView: view, plan, maxLimit: this.o.maxPageSize > BALANCE_CAP ? this.o.maxPageSize : BALANCE_CAP });
       return stmt;
     } catch (e) {
       if (e instanceof QueryPolicyError) throw new AdapterError('BAD_QUERY', `The statement was refused by the query policy (rule: ${e.rule}).`);

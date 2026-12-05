@@ -9,8 +9,8 @@
  *  - a negative amount → MALFORMED (the gold sign convention is absolute amount + debit/credit indicator);
  *  - a missing currency → mapped to the placeholder XNA and flagged; an invalid period → excluded and flagged (or refused by policy).
  */
-import { GoldJournalLineRowSchema, FinanceRecordSchema } from '@sria/contracts';
-import type { FinanceRecord } from '@sria/contracts';
+import { GoldJournalLineRowSchema, GoldPlanLineRowSchema, FinanceRecordSchema } from '@sria/contracts';
+import type { FinanceRecord, GoldJournalLineRow, PlanVersion } from '@sria/contracts';
 import { AdapterError } from '../adapter-contract.ts';
 import { dec } from '../../finance/decimal.ts';
 import { classifyRow } from '../../../dataproduct/platform/gold-quality.ts';
@@ -31,13 +31,16 @@ function toDate(v: string | Date): string {
   throw new AdapterError('MALFORMED', 'A posting has an unrecognised posting-date format.');
 }
 
-export function mapGoldRow(raw: unknown, expected: { tenant: string }): MappedRow {
-  const parsed = GoldJournalLineRowSchema.safeParse(raw);
+export function mapGoldRow(raw: unknown, expected: { tenant: string; /** G2-13: set when reading the plan view */ dataVersion?: PlanVersion }): MappedRow {
+  const parsed = (expected.dataVersion ? GoldPlanLineRowSchema : GoldJournalLineRowSchema).safeParse(raw);
   if (!parsed.success) {
     // Names of failing fields only: never echo values (they may be financial data).
     throw new AdapterError('MALFORMED', `The gold view returned a row that does not match the gold contract (fields: ${[...new Set(parsed.error.issues.map((i) => i.path.join('.') || '(row)'))].join(', ')}).`);
   }
-  const r = parsed.data;
+  const { data_version, ...journal } = parsed.data as GoldJournalLineRow & { data_version?: PlanVersion };
+  // defence in depth behind the version predicate: a plan row of another version fails the whole read
+  if (expected.dataVersion && data_version !== expected.dataVersion) throw new AdapterError('MALFORMED', 'The plan view returned a row of a different plan version than requested; the read was refused.');
+  const r: GoldJournalLineRow = journal;
   if (r.tenant_id !== expected.tenant) throw new AdapterError('MALFORMED', 'The gold view returned a row that does not belong to the requesting tenant; the read was refused.');
   const cls = classifyRow(r);
   if (cls.period === undefined) return { record: null, findings: cls.findings };

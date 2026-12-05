@@ -18,7 +18,7 @@
  */
 import { GOLD_MAX_PAGE } from '@sria/contracts';
 import type { QueryPlan } from '@sria/contracts';
-import { buildStatement, JOURNAL_SELECT_COLUMNS, UNBALANCED_SELECT_LIST, IMBALANCE_HAVING, SCHEMA_DISCOVERY_TEXT } from './query-builder.ts';
+import { buildStatement, JOURNAL_SELECT_COLUMNS, PLAN_SELECT_COLUMNS, UNBALANCED_SELECT_LIST, IMBALANCE_HAVING, SCHEMA_DISCOVERY_TEXT } from './query-builder.ts';
 import type { BuiltStatement } from './query-builder.ts';
 
 export class QueryPolicyError extends Error {
@@ -31,7 +31,7 @@ export class QueryPolicyError extends Error {
 }
 
 const FORBIDDEN = /\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|EXEC|EXECUTE|MERGE|TRUNCATE|GRANT|REVOKE|UNION|INTERSECT|EXCEPT|INTO|OPENROWSET|OPENQUERY|OPENDATASOURCE|BULK|WAITFOR|SHUTDOWN|DECLARE|PRAGMA|ATTACH|DETACH)\b|\b(xp|sp)_/i;
-const PARAM_NAME = /^(tenant|e\d{1,2}|fy|pf|pt|bu|limit|offset)$/;
+const PARAM_NAME = /^(tenant|e\d{1,2}|fy|pf|pt|bu|dv|limit|offset)$/;
 const INT_PARAMS = new Set(['fy', 'limit', 'offset']);
 
 function fail(rule: string, message: string): never { throw new QueryPolicyError(rule, message); }
@@ -110,7 +110,12 @@ export function validateStatement(stmt: BuiltStatement, opts: ValidateOptions): 
   // selected columns are exactly the contract's
   const m = /^SELECT (.+?) FROM /.exec(text);
   if (!m) fail('columns', 'The select list could not be read.');
-  const allowedList = stmt.template === 'journal_lines' ? JOURNAL_SELECT_COLUMNS.join(', ') : UNBALANCED_SELECT_LIST.join(', ');
+  const allowedList = stmt.template === 'journal_lines' ? JOURNAL_SELECT_COLUMNS.join(', ') : stmt.template === 'plan_lines' ? PLAN_SELECT_COLUMNS.join(', ') : UNBALANCED_SELECT_LIST.join(', ');
+  if (stmt.template === 'plan_lines') {
+    const dv = get('dv');
+    if (typeof dv !== 'string' || !['budget', 'forecast', 'scenario'].includes(dv)) fail('version', 'The plan version is not an allowed plan version.');
+    if (!/ AND data_version = @dv ORDER BY /.test(text)) fail('version', 'The plan-version predicate is missing.');
+  } else if (names.includes('dv')) fail('version', 'Only the plan template may carry a plan version.');
   if (m![1] !== allowedList) fail('columns', 'The selected columns are not the contract columns for this template.');
   if (stmt.template === 'unbalanced_documents' && !text.includes(` HAVING ${IMBALANCE_HAVING} `)) fail('template', 'The balance template is altered.');
   if (stmt.template === 'unbalanced_documents' && names.includes('bu')) fail('template', 'The balance check cannot be narrowed by business unit.');

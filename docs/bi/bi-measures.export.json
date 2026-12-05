@@ -1,0 +1,91 @@
+{
+  "exportVersion": "1",
+  "table": "fin_journal_line",
+  "measures": [
+    {
+      "metricId": "net_profit",
+      "name": "Net Profit",
+      "version": 1,
+      "status": "PENDING_REVIEW",
+      "unit": "CURRENCY",
+      "decimals": 2,
+      "dax": "ROUND(([Total Revenue] - [Total Expenses]), 2)",
+      "definition": {
+        "kind": "DERIVED",
+        "formula": {
+          "kind": "op",
+          "op": "-",
+          "left": {
+            "kind": "ref",
+            "metricId": "total_revenue"
+          },
+          "right": {
+            "kind": "ref",
+            "metricId": "total_expenses"
+          }
+        }
+      }
+    },
+    {
+      "metricId": "profit_margin",
+      "name": "Profit Margin (%)",
+      "version": 1,
+      "status": "PENDING_REVIEW",
+      "unit": "PERCENT",
+      "decimals": 2,
+      "dax": "ROUND((DIVIDE([Net Profit], [Total Revenue], 0) * 100), 2)",
+      "definition": {
+        "kind": "DERIVED",
+        "formula": {
+          "kind": "op",
+          "op": "*",
+          "left": {
+            "kind": "op",
+            "op": "/",
+            "left": {
+              "kind": "ref",
+              "metricId": "net_profit"
+            },
+            "right": {
+              "kind": "ref",
+              "metricId": "total_revenue"
+            }
+          },
+          "right": {
+            "kind": "num",
+            "value": "100"
+          }
+        }
+      }
+    },
+    {
+      "metricId": "total_expenses",
+      "name": "Total Expenses",
+      "version": 1,
+      "status": "PENDING_REVIEW",
+      "unit": "CURRENCY",
+      "decimals": 2,
+      "dax": "ROUND(SUMX(FILTER('fin_journal_line', 'fin_journal_line'[account_type] = \"EXPENSE\"), IF('fin_journal_line'[debit_credit] = \"D\", 'fin_journal_line'[amount], -'fin_journal_line'[amount])), 2)",
+      "definition": {
+        "kind": "BASE",
+        "accountType": "EXPENSE",
+        "positiveIndicator": "D"
+      }
+    },
+    {
+      "metricId": "total_revenue",
+      "name": "Total Revenue",
+      "version": 1,
+      "status": "PENDING_REVIEW",
+      "unit": "CURRENCY",
+      "decimals": 2,
+      "dax": "ROUND(SUMX(FILTER('fin_journal_line', 'fin_journal_line'[account_type] = \"REVENUE\"), IF('fin_journal_line'[debit_credit] = \"C\", 'fin_journal_line'[amount], -'fin_journal_line'[amount])), 2)",
+      "definition": {
+        "kind": "BASE",
+        "accountType": "REVENUE",
+        "positiveIndicator": "C"
+      }
+    }
+  ],
+  "hash": "4967d794f033eafe1774c58fb6a7acb861b83832dd5c992ad4dea97db2a78dd3"
+}

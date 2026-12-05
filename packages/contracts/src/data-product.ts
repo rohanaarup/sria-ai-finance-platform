@@ -7,6 +7,7 @@
  * SAP-specific names live only inside adapters.
  */
 import { z } from 'zod';
+import { DataVersionEnum } from './data-version.js';
 
 export const QualityFlagCodeEnum = z.enum([
   'SYNTHETIC_DATA',        // results come from synthetic fixtures
@@ -45,7 +46,9 @@ export const DataProductQuerySchema = z.object({
   metrics: z.array(z.string().min(1)).min(1),
   /** Result grouping. Default: by company code. */
   groupBy: z.array(z.enum(['company_code', 'fiscal_period', 'business_unit'])).default(['company_code']),
-  businessUnit: z.string().max(50).optional()
+  businessUnit: z.string().max(50).optional(),
+  /** G2-13: actual (default) or a plan version. A source that cannot serve it refuses; it never answers with actuals instead. */
+  dataVersion: DataVersionEnum.default('actual')
 }).strict().refine((q) => q.periodFrom <= q.periodTo, { message: 'periodFrom must not be after periodTo', path: ['periodFrom'] });
 export type DataProductQuery = z.infer<typeof DataProductQuerySchema>;
 export type DataProductQueryInput = z.input<typeof DataProductQuerySchema>;
@@ -66,6 +69,8 @@ export const ProvenanceV2Schema = z.object({
   metricVersions: z.record(z.string(), z.string()),
   environmentTier: z.enum(['mock', 'local', 'pilot', 'production']),
   isSynthetic: z.boolean(),
+  /** G2-13: which version of the data this is (actual unless a plan version was asked for). */
+  dataVersion: DataVersionEnum.default('actual'),
   /** Always false in a successful result: over-limit queries are rejected, never cut short. */
   truncated: z.literal(false),
   reusedFromRunCache: z.boolean()
@@ -98,7 +103,8 @@ export type DataProductGroup = z.infer<typeof DataProductGroupSchema>;
 export const DataProductResultSchema = z.object({
   query: z.object({
     entities: z.array(z.string()), fiscalYear: z.number(), periodFrom: z.string(), periodTo: z.string(),
-    metrics: z.array(z.string()), groupBy: z.array(z.string()), businessUnit: z.string().optional()
+    metrics: z.array(z.string()), groupBy: z.array(z.string()), businessUnit: z.string().optional(),
+    dataVersion: DataVersionEnum.optional()
   }),
   groups: z.array(DataProductGroupSchema),
   /** Totals across all groups, one entry per currency (never converted into one). */
@@ -123,7 +129,9 @@ export const AdapterCapabilitiesSchema = z.object({
   freshnessTtlSeconds: z.number().int().positive(),
   /** G2-12 (additive, optional): how the adapter talks to its source. */
   queryLanguage: z.enum(['odata', 'tsql', 'none']).optional(),
-  /** G2-12 (additive, optional): data versions the adapter can serve. Only 'actual' exists until G2-13. */
-  dataVersions: z.array(z.enum(['actual', 'budget', 'forecast', 'scenario'])).optional()
+  /** G2-12 (additive, optional): data versions the adapter can serve (absent means actual only). */
+  dataVersions: z.array(z.enum(['actual', 'budget', 'forecast', 'scenario'])).optional(),
+  /** G2-13 (additive, optional): what plan-version reads come from, so provenance never names the actuals source for plan data. */
+  planApiName: z.string().optional()
 });
 export type AdapterCapabilities = z.infer<typeof AdapterCapabilitiesSchema>;

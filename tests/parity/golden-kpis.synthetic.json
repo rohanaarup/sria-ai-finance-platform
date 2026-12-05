@@ -1,0 +1,411 @@
+{
+  "version": "1",
+  "status": "SYNTHETIC_PROVISIONAL",
+  "note": "Synthetic fixture data, computed with whole-cent integer arithmetic independent of the engine. NOT signed by Finance; replace with the Finance-signed table (guide G-FIN-1) and set status to FINANCE_SIGNED.",
+  "tolerance": {
+    "currency": "0.01",
+    "percent": "0.01"
+  },
+  "examples": [
+    {
+      "id": "G-1000-2025-P01-12-USD",
+      "description": "Company 1000, fiscal year 2025, periods 01–12, USD",
+      "tenant": "TENANT_A",
+      "entity": "1000",
+      "fiscalYear": 2025,
+      "periodFrom": "01",
+      "periodTo": "12",
+      "currency": "USD",
+      "expected": {
+        "total_revenue": "1356000.00",
+        "total_expenses": "798000.00",
+        "net_profit": "558000.00",
+        "profit_margin": "41.15"
+      }
+    },
+    {
+      "id": "G-1000-2025-P01-03-USD",
+      "description": "Company 1000, fiscal year 2025, periods 01–03, USD",
+      "tenant": "TENANT_A",
+      "entity": "1000",
+      "fiscalYear": 2025,
+      "periodFrom": "01",
+      "periodTo": "03",
+      "currency": "USD",
+      "expected": {
+        "total_revenue": "312000.00",
+        "total_expenses": "186000.00",
+        "net_profit": "126000.00",
+        "profit_margin": "40.38"
+      }
+    },
+    {
+      "id": "G-1000-2025-P04-06-USD",
+      "description": "Company 1000, fiscal year 2025, periods 04–06, USD",
+      "tenant": "TENANT_A",
+      "entity": "1000",
+      "fiscalYear": 2025,
+      "periodFrom": "04",
+      "periodTo": "06",
+      "currency": "USD",
+      "expected": {
+        "total_revenue": "330000.00",
+        "total_expenses": "195000.00",
+        "net_profit": "135000.00",
+        "profit_margin": "40.91"
+      }
+    },
+    {
+      "id": "G-1000-2025-P07-09-USD",
+      "description": "Company 1000, fiscal year 2025, periods 07–09, USD",
+      "tenant": "TENANT_A",
+      "entity": "1000",
+      "fiscalYear": 2025,
+      "periodFrom": "07",
+      "periodTo": "09",
+      "currency": "USD",
+      "expected": {
+        "total_revenue": "348000.00",
+        "total_expenses": "204000.00",
+        "net_profit": "144000.00",
+        "profit_margin": "41.38"
+      }
+    },
+    {
+      "id": "G-1000-2026-P01-12-USD",
+      "description": "Company 1000, fiscal year 2026, periods 01–12, USD",
+      "tenant": "TENANT_A",
+      "entity": "1000",
+      "fiscalYear": 2026,
+      "periodFrom": "01",
+      "periodTo": "12",
+      "currency": "USD",
+      "expected": {
+        "total_revenue": "350000.00",
+        "total_expenses": "230000.00",
+        "net_profit": "120000.00",
+        "profit_margin": "34.29"
+      }
+    },
+    {
+      "id": "G-1000-2026-P01-03-USD",
+      "description": "Company 1000, fiscal year 2026, periods 01–03, USD",
+      "tenant": "TENANT_A",
+      "entity": "1000",
+      "fiscalYear": 2026,
+      "periodFrom": "01",
+      "periodTo": "03",
+      "currency": "USD",
+      "expected": {
+        "total_revenue": "350000.00",
+        "total_expenses": "230000.00",
+        "net_profit": "120000.00",
+        "profit_margin": "34.29"
+      }
+    },
+    {
+      "id": "G-2000-2025-P01-12-USD",
+      "description": "Company 2000, fiscal year 2025, periods 01–12, USD",
+      "tenant": "TENANT_A",
+      "entity": "2000",
+      "fiscalYear": 2025,
+      "periodFrom": "01",
+      "periodTo": "12",
+      "currency": "USD",
+      "expected": {
+        "total_revenue": "480000.00",
+        "total_expenses": "540000.00",
+        "net_profit": "-60000.00",
+        "profit_margin": "-12.50"
+      }
+    },
+    {
+      "id": "G-2000-2025-P01-03-USD",
+      "description": "Company 2000, fiscal year 2025, periods 01–03, USD",
+      "tenant": "TENANT_A",
+      "entity": "2000",
+      "fiscalYear": 2025,
+      "periodFrom": "01",
+      "periodTo": "03",
+      "currency": "USD",
+      "expected": {
+        "total_revenue": "120000.00",
+        "total_expenses": "135000.00",
+        "net_profit": "-15000.00",
+        "profit_margin": "-12.50"
+      }
+    },
+    {
+      "id": "G-2000-2025-P04-06-USD",
+      "description": "Company 2000, fiscal year 2025, periods 04–06, USD",
+      "tenant": "TENANT_A",
+      "entity": "2000",
+      "fiscalYear": 2025,
+      "periodFrom": "04",
+      "periodTo": "06",
+      "currency": "USD",
+      "expected": {
+        "total_revenue": "120000.00",
+        "total_expenses": "135000.00",
+        "net_profit": "-15000.00",
+        "profit_margin": "-12.50"
+      }
+    },
+    {
+      "id": "G-2000-2025-P07-09-USD",
+      "description": "Company 2000, fiscal year 2025, periods 07–09, USD",
+      "tenant": "TENANT_A",
+      "entity": "2000",
+      "fiscalYear": 2025,
+      "periodFrom": "07",
+      "periodTo": "09",
+      "currency": "USD",
+      "expected": {
+        "total_revenue": "120000.00",
+        "total_expenses": "135000.00",
+        "net_profit": "-15000.00",
+        "profit_margin": "-12.50"
+      }
+    },
+    {
+      "id": "G-2000-2026-P01-12-USD",
+      "description": "Company 2000, fiscal year 2026, periods 01–12, USD",
+      "tenant": "TENANT_A",
+      "entity": "2000",
+      "fiscalYear": 2026,
+      "periodFrom": "01",
+      "periodTo": "12",
+      "currency": "USD",
+      "expected": {
+        "total_revenue": "50000.00",
+        "total_expenses": "100000.00",
+        "net_profit": "-50000.00",
+        "profit_margin": "-100.00"
+      }
+    },
+    {
+      "id": "G-2000-2026-P01-03-USD",
+      "description": "Company 2000, fiscal year 2026, periods 01–03, USD",
+      "tenant": "TENANT_A",
+      "entity": "2000",
+      "fiscalYear": 2026,
+      "periodFrom": "01",
+      "periodTo": "03",
+      "currency": "USD",
+      "expected": {
+        "total_revenue": "50000.00",
+        "total_expenses": "100000.00",
+        "net_profit": "-50000.00",
+        "profit_margin": "-100.00"
+      }
+    },
+    {
+      "id": "G-3000-2025-P01-12-EUR",
+      "description": "Company 3000, fiscal year 2025, periods 01–12, EUR",
+      "tenant": "TENANT_A",
+      "entity": "3000",
+      "fiscalYear": 2025,
+      "periodFrom": "01",
+      "periodTo": "12",
+      "currency": "EUR",
+      "expected": {
+        "total_revenue": "672000.00",
+        "total_expenses": "446749.50",
+        "net_profit": "225250.50",
+        "profit_margin": "33.52"
+      }
+    },
+    {
+      "id": "G-3000-2025-P01-03-EUR",
+      "description": "Company 3000, fiscal year 2025, periods 01–03, EUR",
+      "tenant": "TENANT_A",
+      "entity": "3000",
+      "fiscalYear": 2025,
+      "periodFrom": "01",
+      "periodTo": "03",
+      "currency": "EUR",
+      "expected": {
+        "total_revenue": "154500.00",
+        "total_expenses": "105000.00",
+        "net_profit": "49500.00",
+        "profit_margin": "32.04"
+      }
+    },
+    {
+      "id": "G-3000-2025-P04-06-EUR",
+      "description": "Company 3000, fiscal year 2025, periods 04–06, EUR",
+      "tenant": "TENANT_A",
+      "entity": "3000",
+      "fiscalYear": 2025,
+      "periodFrom": "04",
+      "periodTo": "06",
+      "currency": "EUR",
+      "expected": {
+        "total_revenue": "163500.00",
+        "total_expenses": "109249.50",
+        "net_profit": "54250.50",
+        "profit_margin": "33.18"
+      }
+    },
+    {
+      "id": "G-3000-2025-P07-09-EUR",
+      "description": "Company 3000, fiscal year 2025, periods 07–09, EUR",
+      "tenant": "TENANT_A",
+      "entity": "3000",
+      "fiscalYear": 2025,
+      "periodFrom": "07",
+      "periodTo": "09",
+      "currency": "EUR",
+      "expected": {
+        "total_revenue": "172500.00",
+        "total_expenses": "114000.00",
+        "net_profit": "58500.00",
+        "profit_margin": "33.91"
+      }
+    },
+    {
+      "id": "G-3000-2026-P01-12-EUR",
+      "description": "Company 3000, fiscal year 2026, periods 01–12, EUR",
+      "tenant": "TENANT_A",
+      "entity": "3000",
+      "fiscalYear": 2026,
+      "periodFrom": "01",
+      "periodTo": "12",
+      "currency": "EUR",
+      "expected": {
+        "total_revenue": "696000.00",
+        "total_expenses": "446749.50",
+        "net_profit": "249250.50",
+        "profit_margin": "35.81"
+      }
+    },
+    {
+      "id": "G-3000-2026-P01-03-EUR",
+      "description": "Company 3000, fiscal year 2026, periods 01–03, EUR",
+      "tenant": "TENANT_A",
+      "entity": "3000",
+      "fiscalYear": 2026,
+      "periodFrom": "01",
+      "periodTo": "03",
+      "currency": "EUR",
+      "expected": {
+        "total_revenue": "160500.00",
+        "total_expenses": "105000.00",
+        "net_profit": "55500.00",
+        "profit_margin": "34.58"
+      }
+    },
+    {
+      "id": "G-3000-2026-P04-06-EUR",
+      "description": "Company 3000, fiscal year 2026, periods 04–06, EUR",
+      "tenant": "TENANT_A",
+      "entity": "3000",
+      "fiscalYear": 2026,
+      "periodFrom": "04",
+      "periodTo": "06",
+      "currency": "EUR",
+      "expected": {
+        "total_revenue": "169500.00",
+        "total_expenses": "109249.50",
+        "net_profit": "60250.50",
+        "profit_margin": "35.55"
+      }
+    },
+    {
+      "id": "G-3000-2026-P07-09-EUR",
+      "description": "Company 3000, fiscal year 2026, periods 07–09, EUR",
+      "tenant": "TENANT_A",
+      "entity": "3000",
+      "fiscalYear": 2026,
+      "periodFrom": "07",
+      "periodTo": "09",
+      "currency": "EUR",
+      "expected": {
+        "total_revenue": "178500.00",
+        "total_expenses": "114000.00",
+        "net_profit": "64500.00",
+        "profit_margin": "36.13"
+      }
+    },
+    {
+      "id": "G-4000-2026-P01-12-GBP",
+      "description": "Company 4000, fiscal year 2026, periods 01–12, GBP",
+      "tenant": "TENANT_A",
+      "entity": "4000",
+      "fiscalYear": 2026,
+      "periodFrom": "01",
+      "periodTo": "12",
+      "currency": "GBP",
+      "expected": {
+        "total_revenue": "2000.00",
+        "total_expenses": "0.00",
+        "net_profit": "2000.00",
+        "profit_margin": "100.00"
+      }
+    },
+    {
+      "id": "G-4000-2026-P01-12-USD",
+      "description": "Company 4000, fiscal year 2026, periods 01–12, USD",
+      "tenant": "TENANT_A",
+      "entity": "4000",
+      "fiscalYear": 2026,
+      "periodFrom": "01",
+      "periodTo": "12",
+      "currency": "USD",
+      "expected": {
+        "total_revenue": "47000.00",
+        "total_expenses": "14000.00",
+        "net_profit": "33000.00",
+        "profit_margin": "70.21"
+      }
+    },
+    {
+      "id": "G-4000-2026-P01-03-USD",
+      "description": "Company 4000, fiscal year 2026, periods 01–03, USD",
+      "tenant": "TENANT_A",
+      "entity": "4000",
+      "fiscalYear": 2026,
+      "periodFrom": "01",
+      "periodTo": "03",
+      "currency": "USD",
+      "expected": {
+        "total_revenue": "30000.00",
+        "total_expenses": "8000.00",
+        "net_profit": "22000.00",
+        "profit_margin": "73.33"
+      }
+    },
+    {
+      "id": "G-4000-2026-P04-06-GBP",
+      "description": "Company 4000, fiscal year 2026, periods 04–06, GBP",
+      "tenant": "TENANT_A",
+      "entity": "4000",
+      "fiscalYear": 2026,
+      "periodFrom": "04",
+      "periodTo": "06",
+      "currency": "GBP",
+      "expected": {
+        "total_revenue": "2000.00",
+        "total_expenses": "0.00",
+        "net_profit": "2000.00",
+        "profit_margin": "100.00"
+      }
+    },
+    {
+      "id": "G-4000-2026-P04-06-USD",
+      "description": "Company 4000, fiscal year 2026, periods 04–06, USD",
+      "tenant": "TENANT_A",
+      "entity": "4000",
+      "fiscalYear": 2026,
+      "periodFrom": "04",
+      "periodTo": "06",
+      "currency": "USD",
+      "expected": {
+        "total_revenue": "17000.00",
+        "total_expenses": "6000.00",
+        "net_profit": "11000.00",
+        "profit_margin": "64.71"
+      }
+    }
+  ]
+}

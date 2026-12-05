@@ -12,6 +12,7 @@
  *  3. GoldJournalLineRow — the shape of one row of the gold layer (docs/data/GOLD-LAYER-CONTRACT.md).
  */
 import { z } from 'zod';
+import { PlanVersionEnum } from './data-version.js';
 
 export const PlatformTypeEnum = z.enum(['mock', 's4hana', 'fabric', 'datasphere']);
 export type PlatformType = z.infer<typeof PlatformTypeEnum>;
@@ -41,7 +42,9 @@ export const PlatformCapabilityFlagsSchema = z.object({
   /** Run the gold-layer document balance check (needs complete journal documents in the gold view). */
   documentBalanceCheck: z.boolean().default(false),
   /** What to do with rows that cannot be represented (invalid period): 'flag' excludes and flags them, 'refuse' fails the read. */
-  badRowPolicy: z.enum(['flag', 'refuse']).default('flag')
+  badRowPolicy: z.enum(['flag', 'refuse']).default('flag'),
+  /** G2-13: the lakehouse holds a plan view (budget / forecast / scenario). Off unless proven: a source never claims a version it cannot serve. */
+  planVersions: z.boolean().default(false)
 }).strict();
 export type PlatformCapabilityFlags = z.infer<typeof PlatformCapabilityFlagsSchema>;
 
@@ -53,7 +56,7 @@ export const PlatformConnectionSchema = z.object({
   endpointRef: ReferenceSchema.optional(),
   /** Alias of the secret in the secret store. The secret value is never part of this object. */
   credentialRef: ReferenceSchema.optional(),
-  capabilities: PlatformCapabilityFlagsSchema.default({ documentBalanceCheck: false, badRowPolicy: 'flag' }),
+  capabilities: PlatformCapabilityFlagsSchema.default({ documentBalanceCheck: false, badRowPolicy: 'flag', planVersions: false }),
   /** Role responsible for the data behind this connection (for example FinanceOwner). */
   ownerRole: z.string().regex(/^[A-Za-z][A-Za-z0-9_ .-]{0,59}$/).optional(),
   dataClassification: DataClassificationEnum.default('INTERNAL'),
@@ -70,7 +73,7 @@ export type PlatformConnection = z.infer<typeof PlatformConnectionSchema>;
 
 /** Rows per page the platform layer will ever ask for (plan.limit may be one more, to detect a next page). */
 export const GOLD_MAX_PAGE = 5000;
-export const QUERY_TEMPLATE_IDS = ['journal_lines', 'unbalanced_documents'] as const;
+export const QUERY_TEMPLATE_IDS = ['journal_lines', 'unbalanced_documents', 'plan_lines'] as const;
 export type QueryTemplateId = (typeof QUERY_TEMPLATE_IDS)[number];
 
 const PeriodString = z.string().regex(/^(0[1-9]|1[0-6])$/, 'period must be 01–16');
@@ -84,12 +87,17 @@ export const QueryPlanSchema = z.object({
   periodFrom: PeriodString,
   periodTo: PeriodString,
   businessUnit: z.string().regex(/^[A-Za-z0-9_.-]{1,40}$/, 'invalid business unit').optional(),
+  /** Only for the plan_lines template (G2-13): which plan version to read. */
+  dataVersion: PlanVersionEnum.optional(),
   limit: z.number().int().min(1).max(GOLD_MAX_PAGE + 1),
   offset: z.number().int().min(0).max(10_000_000)
 }).strict()
   .refine((p) => p.periodFrom <= p.periodTo, { message: 'periodFrom must not be after periodTo', path: ['periodFrom'] })
   .refine((p) => !(p.template === 'unbalanced_documents' && p.businessUnit !== undefined), {
     message: 'the balance check covers whole documents and cannot be narrowed by business unit', path: ['businessUnit']
+  })
+  .refine((p) => (p.template === 'plan_lines') === (p.dataVersion !== undefined), {
+    message: 'a plan version is required for plan_lines and not allowed for any other template', path: ['dataVersion']
   });
 export type QueryPlan = z.infer<typeof QueryPlanSchema>;
 
@@ -132,3 +140,7 @@ export const GoldJournalLineRowSchema = z.object({
   source_system: z.string().max(60).nullable().optional()
 }).strict();
 export type GoldJournalLineRow = z.infer<typeof GoldJournalLineRowSchema>;
+
+/** One row of the plan view (G2-13): the journal-line shape plus the plan version it belongs to. */
+export const GoldPlanLineRowSchema = GoldJournalLineRowSchema.extend({ data_version: PlanVersionEnum }).strict();
+export type GoldPlanLineRow = z.infer<typeof GoldPlanLineRowSchema>;

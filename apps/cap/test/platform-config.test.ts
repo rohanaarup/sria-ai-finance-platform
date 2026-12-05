@@ -90,7 +90,7 @@ describe('registry contract: references only, never secrets', () => {
   const ok = { tenantId: 'TENANT_A', alias: 'fabric-main', platformType: 'fabric', endpointRef: 'gold-main', credentialRef: 'fabric-sp-main' };
   it('accepts aliases', () => {
     const c = PlatformConnectionSchema.parse(ok);
-    assert.equal(c.status, 'ACTIVE'); assert.equal(c.verified, false); assert.deepEqual(c.capabilities, { documentBalanceCheck: false, badRowPolicy: 'flag' });
+    assert.equal(c.status, 'ACTIVE'); assert.equal(c.verified, false); assert.deepEqual(c.capabilities, { documentBalanceCheck: false, badRowPolicy: 'flag', planVersions: false });
   });
   it('rejects every value that looks like a URL, connection string, token, key or secret', () => {
     const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dBjftJeZ4CVPmB92K27uhbUJU1p1r_wW1gFWFOEjXk';

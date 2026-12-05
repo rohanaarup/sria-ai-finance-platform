@@ -33,6 +33,8 @@ export const VIEW_PATTERN = /^[a-z][a-z0-9_]{0,40}(\.[a-z][a-z0-9_]{0,60})?$/;
 export const JOURNAL_SELECT_COLUMNS: readonly string[] = [
   'tenant_id', ...Object.keys(GOLD_FIN_JOURNAL_LINE_COLUMNS.contract), 'document_id', 'source_system'
 ];
+/** plan_lines select list = the journal columns plus the plan version the row belongs to. */
+export const PLAN_SELECT_COLUMNS: readonly string[] = [...JOURNAL_SELECT_COLUMNS, 'data_version'];
 const IMBALANCE_EXPR = "ROUND(SUM(CASE WHEN debit_credit = 'D' THEN amount ELSE -amount END), 2)";
 /** unbalanced_documents select list (fixed). */
 export const UNBALANCED_SELECT_LIST = ['company_code', 'document_id', 'currency', `${IMBALANCE_EXPR} AS imbalance`, 'MIN(fiscal_period) AS fiscal_period'] as const;
@@ -49,12 +51,16 @@ export function buildStatement(planInput: unknown, opts: { dialect: Dialect; vie
   params.push({ name: 'fy', type: 'int', value: plan.fiscalYear }, { name: 'pf', type: 'string', value: plan.periodFrom }, { name: 'pt', type: 'string', value: plan.periodTo });
   let businessUnit = '';
   if (plan.businessUnit !== undefined) { params.push({ name: 'bu', type: 'string', value: plan.businessUnit }); businessUnit = ' AND business_unit = @bu'; }
+  if (plan.template === 'plan_lines') params.push({ name: 'dv', type: 'string', value: plan.dataVersion! });
   params.push({ name: 'limit', type: 'int', value: plan.limit }, { name: 'offset', type: 'int', value: plan.offset });
 
   const where = `WHERE tenant_id = @tenant AND company_code IN (${entityNames.join(', ')}) AND fiscal_year = @fy AND fiscal_period >= @pf AND fiscal_period <= @pt`;
   let text: string;
   if (plan.template === 'journal_lines') {
     text = `SELECT ${JOURNAL_SELECT_COLUMNS.join(', ')} FROM ${opts.view} ${where}${businessUnit} ` +
+      `ORDER BY company_code, fiscal_period, document_id, record_id, gl_account, amount, debit_credit ${paging(opts.dialect)}`;
+  } else if (plan.template === 'plan_lines') {
+    text = `SELECT ${PLAN_SELECT_COLUMNS.join(', ')} FROM ${opts.view} ${where}${businessUnit} AND data_version = @dv ` +
       `ORDER BY company_code, fiscal_period, document_id, record_id, gl_account, amount, debit_credit ${paging(opts.dialect)}`;
   } else {
     text = `SELECT ${UNBALANCED_SELECT_LIST.join(', ')} FROM ${opts.view} ${where} AND document_id IS NOT NULL ` +

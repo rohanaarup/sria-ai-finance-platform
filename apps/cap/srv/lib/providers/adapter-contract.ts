@@ -13,8 +13,8 @@
  *  - Throw only AdapterError for expected failures (typed codes below).
  *  - Records are transient: never persist or log them (ADR-002).
  */
-import type { FinanceRecord, AdapterCapabilities, QualityFlag } from '@sria/contracts';
-import { SYNTHETIC_FINANCE_RECORDS_V2 } from '@sria/contracts';
+import type { FinanceRecord, AdapterCapabilities, QualityFlag, DataVersion, PlanVersion } from '@sria/contracts';
+import { SYNTHETIC_FINANCE_RECORDS_V2, SYNTHETIC_BUDGET_RECORDS_V1 } from '@sria/contracts';
 import type { FinanceDataProvider } from './finance-data-provider.ts';
 
 export interface AdapterQuery {
@@ -23,6 +23,8 @@ export interface AdapterQuery {
   periodFrom: string; // '01'..'16'
   periodTo: string;
   businessUnit?: string;
+  /** G2-13: actual when absent. A source that cannot serve the version MUST refuse (BAD_QUERY); it must never answer with actuals instead. */
+  dataVersion?: DataVersion;
 }
 
 export interface AdapterPage {
@@ -82,29 +84,46 @@ function pageOver(all: readonly FinanceRecord[], q: AdapterQuery, opts: { cursor
   return next < matching.length ? { records, nextCursor: String(next) } : { records };
 }
 
-/** Synthetic fixtures v2 — always available, flagged synthetic. */
+/** The one rule every actual-only source applies to a query's data version. */
+export function assertActualOnly(q: AdapterQuery): void {
+  if (q.dataVersion !== undefined && q.dataVersion !== 'actual') {
+    throw new AdapterError('BAD_QUERY', `The data version "${q.dataVersion}" is not available from this source (it serves actuals only).`);
+  }
+}
+
+/** Synthetic fixtures v2 — always available, flagged synthetic. With the default fixtures it also serves the synthetic budget (G2-13). */
 export class MockSourceAdapter implements FinanceSourceAdapter {
   private readonly records: readonly FinanceRecord[];
   private readonly maxPage: number;
-  constructor(records: readonly FinanceRecord[] = SYNTHETIC_FINANCE_RECORDS_V2, maxPageSize = 500) {
-    this.records = records;
+  private readonly plans: Partial<Record<PlanVersion, readonly FinanceRecord[]>>;
+  constructor(records?: readonly FinanceRecord[], maxPageSize = 500, plans?: Partial<Record<PlanVersion, readonly FinanceRecord[]>>) {
+    this.records = records ?? SYNTHETIC_FINANCE_RECORDS_V2;
     this.maxPage = maxPageSize;
+    this.plans = plans ?? (records === undefined ? { budget: SYNTHETIC_BUDGET_RECORDS_V1 } : {});
   }
   capabilities(): AdapterCapabilities {
     return {
       adapterId: 'mock-fixtures-v2', sourceType: 'mock', sourceSystem: 'SAP_SYNTHETIC_FIXTURES_V2', apiName: 'in-memory fixtures',
       apiVersion: '2', isSynthetic: true, dimensions: ['company_code', 'fiscal_period', 'business_unit'],
       pushdownFilters: ['companyCodes', 'fiscalYear', 'periodRange', 'businessUnit'], maxPageSize: this.maxPage,
-      supportsAbort: true, freshnessTtlSeconds: 3600
+      supportsAbort: true, freshnessTtlSeconds: 3600, dataVersions: ['actual', ...(Object.keys(this.plans) as PlanVersion[])],
+      ...(Object.keys(this.plans).length ? { planApiName: 'in-memory plan fixtures' } : {})
     };
   }
   async isAvailable() { return true; }
   async fetchPage(q: AdapterQuery, _ctx: AdapterContext, opts: { cursor?: string; pageSize: number; signal?: AbortSignal }): Promise<AdapterPage> {
     checkAbort(opts.signal);
     validate(q, opts.pageSize, this.maxPage);
+    const version = q.dataVersion ?? 'actual';
+    let source = this.records;
+    if (version !== 'actual') {
+      const plan = this.plans[version];
+      if (!plan) throw new AdapterError('BAD_QUERY', `The data version "${version}" is not available from this source.`);
+      source = plan;
+    }
     await Promise.resolve(); // yield, so cancellation between pages is observable
     checkAbort(opts.signal);
-    return pageOver(this.records, q, opts);
+    return pageOver(source, q, opts);
   }
 }
 
@@ -140,6 +159,7 @@ export function adapterFromV1Provider(provider: FinanceDataProvider): FinanceSou
     isAvailable: () => provider.isAvailable(),
     async fetchPage(q, ctx, opts) {
       checkAbort(opts.signal);
+      assertActualOnly(q);
       const all: FinanceRecord[] = [];
       for (const cc of q.companyCodes) {
         all.push(...await provider.fetchRecords({ companyCode: cc, fiscalYear: q.fiscalYear }, { organizationId: ctx.tenant, userId: ctx.userId }));

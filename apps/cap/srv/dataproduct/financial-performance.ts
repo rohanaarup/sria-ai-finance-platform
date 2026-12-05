@@ -127,7 +127,7 @@ export function resolveAdapter(tenant: string, override?: DataSourceOverride, ti
 
 export function queryHash(q: DataProductQuery, tenant: string, adapterId: string): string {
   const canonical = JSON.stringify({
-    tenant, source: adapterId, entities: [...q.entities].sort(), fiscalYear: q.fiscalYear, periodFrom: q.periodFrom,
+    tenant, source: adapterId, dataVersion: q.dataVersion, entities: [...q.entities].sort(), fiscalYear: q.fiscalYear, periodFrom: q.periodFrom,
     periodTo: q.periodTo, metrics: [...q.metrics].sort(), groupBy: q.groupBy, businessUnit: q.businessUnit ?? null
   });
   return createHash('sha256').update(canonical).digest('hex');
@@ -190,6 +190,11 @@ export async function getPerformance(input: DataProductQueryInput, ctx: DataProd
   // 4. source and run cache
   const adapter = resolveAdapter(ctx.tenant, opts.source, tier);
   const caps: AdapterCapabilities = adapter.capabilities();
+  // G2-13: a source that cannot serve the version refuses; it never answers with actuals instead (the adapter enforces this too)
+  const version = q.dataVersion;
+  if (version !== 'actual' && !(caps.dataVersions ?? ['actual']).includes(version)) {
+    throw new DataProductError('BAD_QUERY', `The data version "${version}" is not available from the source configured for this tenant.`);
+  }
   const hash = queryHash({ ...q, entities }, ctx.tenant, caps.adapterId);
   const cached = ctx.runCache?.get(hash);
   if (cached) {
@@ -212,7 +217,7 @@ export async function getPerformance(input: DataProductQueryInput, ctx: DataProd
     do {
       if (signal.aborted) throw new AdapterError(timeout.aborted ? 'TIMEOUT' : 'ABORTED', 'Retrieval stopped');
       const page = await adapter.fetchPage(
-        { companyCodes: entities, fiscalYear: q.fiscalYear, periodFrom: q.periodFrom, periodTo: q.periodTo, businessUnit: q.businessUnit },
+        { companyCodes: entities, fiscalYear: q.fiscalYear, periodFrom: q.periodFrom, periodTo: q.periodTo, businessUnit: q.businessUnit, dataVersion: version },
         { tenant: ctx.tenant, userId: ctx.userId },
         { cursor, pageSize: caps.maxPageSize, signal }
       );
@@ -317,13 +322,13 @@ export async function getPerformance(input: DataProductQueryInput, ctx: DataProd
   });
 
   const provenance: ProvenanceV2 = {
-    provenanceVersion: '2', sourceType: caps.sourceType, sourceSystem: caps.sourceSystem, apiName: caps.apiName, apiVersion: caps.apiVersion,
+    provenanceVersion: '2', sourceType: caps.sourceType, sourceSystem: caps.sourceSystem, apiName: version === 'actual' ? caps.apiName : (caps.planApiName ?? `${caps.apiName} (${version} data)`), apiVersion: caps.apiVersion,
     queryHash: hash, retrievedAt, freshness: { ttlSeconds: caps.freshnessTtlSeconds, ageSeconds: 0, stale: false },
-    recordCount: records.length, qualityFlags: dedupeFlags(flags), metricVersions, environmentTier: tier, isSynthetic: caps.isSynthetic,
+    recordCount: records.length, qualityFlags: dedupeFlags(flags), metricVersions, environmentTier: tier, isSynthetic: caps.isSynthetic, dataVersion: version,
     truncated: false, reusedFromRunCache: false
   };
   const result: DataProductResult = {
-    query: { entities, fiscalYear: q.fiscalYear, periodFrom: q.periodFrom, periodTo: q.periodTo, metrics: q.metrics, groupBy: q.groupBy, ...(q.businessUnit ? { businessUnit: q.businessUnit } : {}) },
+    query: { entities, fiscalYear: q.fiscalYear, periodFrom: q.periodFrom, periodTo: q.periodTo, metrics: q.metrics, groupBy: q.groupBy, dataVersion: version, ...(q.businessUnit ? { businessUnit: q.businessUnit } : {}) },
     groups, totalsByCurrency, currencies, converted: false, provenance
   };
   ctx.runCache?.set(hash, result);

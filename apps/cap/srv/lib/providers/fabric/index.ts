@@ -52,14 +52,14 @@ export interface FabricConnectionInput {
 }
 
 /** Parse the registry's capability JSON; unspecified keys fall back to configuration. A malformed value is a configuration error. */
-export function resolveCapabilityFlags(json: string | null | undefined, cfg: AppConfig): { documentBalanceCheck: boolean; badRowPolicy: 'flag' | 'refuse' } {
+export function resolveCapabilityFlags(json: string | null | undefined, cfg: AppConfig): { documentBalanceCheck: boolean; badRowPolicy: 'flag' | 'refuse'; planVersions: boolean } {
   let raw: unknown = {};
   if (json && json.trim()) {
     try { raw = JSON.parse(json); } catch { throw new AdapterError('NOT_FOUND', 'The connection\'s capabilities are not valid JSON.'); }
   }
   const parsed = PlatformCapabilityFlagsSchema.partial().safeParse(raw);
   if (!parsed.success) throw new AdapterError('NOT_FOUND', 'The connection\'s capabilities contain unknown or invalid settings.');
-  return { documentBalanceCheck: parsed.data.documentBalanceCheck ?? cfg.fabric.balanceCheck, badRowPolicy: parsed.data.badRowPolicy ?? cfg.fabric.badRowPolicy };
+  return { documentBalanceCheck: parsed.data.documentBalanceCheck ?? cfg.fabric.balanceCheck, badRowPolicy: parsed.data.badRowPolicy ?? cfg.fabric.badRowPolicy, planVersions: parsed.data.planVersions ?? cfg.fabric.planVersions };
 }
 
 type TransportFactory = (endpointRef: string) => SqlTransport;
@@ -100,7 +100,7 @@ export function createFabricAdapter(conn: FabricConnectionInput, cfg: AppConfig 
   if (hit) return hit;
   const transport = createFabricTransport(ref, conn.credentialRef, cfg);
   const adapter = new FabricLakehouseAdapter({
-    transport, view: cfg.fabric.goldView, documentBalanceCheck: flags.documentBalanceCheck, badRowPolicy: flags.badRowPolicy,
+    transport, view: cfg.fabric.goldView, planView: cfg.fabric.planView, planVersions: flags.planVersions, documentBalanceCheck: flags.documentBalanceCheck, badRowPolicy: flags.badRowPolicy,
     audit: (e) => auditSink(e), correlationId: currentCorrelationId
   });
   cache.set(key, adapter);

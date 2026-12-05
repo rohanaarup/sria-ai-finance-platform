@@ -19,7 +19,9 @@ export type { QueryPlan, QueryTemplateId };
 export function planHash(plan: QueryPlan): string {
   const canonical = JSON.stringify({
     t: plan.template, tenant: plan.tenantId, e: [...plan.entities].sort(), fy: plan.fiscalYear, pf: plan.periodFrom, pt: plan.periodTo,
-    bu: plan.businessUnit ?? null, limit: plan.limit, offset: plan.offset
+    bu: plan.businessUnit ?? null, limit: plan.limit, offset: plan.offset,
+    // G2-13: a plan version is part of the audited identity (added only when present, so existing hashes are unchanged)
+    ...(plan.dataVersion ? { dv: plan.dataVersion } : {})
   });
   return createHash('sha256').update(canonical).digest('hex');
 }
@@ -32,7 +34,8 @@ export function planHash(plan: QueryPlan): string {
 export function makePlan(template: QueryTemplateId, q: AdapterQuery, tenantId: string, page: { offset: number; pageSize: number }): QueryPlan {
   return QueryPlanSchema.parse({
     template, tenantId, entities: [...new Set(q.companyCodes)], fiscalYear: q.fiscalYear, periodFrom: q.periodFrom, periodTo: q.periodTo,
-    ...(q.businessUnit !== undefined && template === 'journal_lines' ? { businessUnit: q.businessUnit } : {}),
+    ...(q.businessUnit !== undefined && (template === 'journal_lines' || template === 'plan_lines') ? { businessUnit: q.businessUnit } : {}),
+    ...(template === 'plan_lines' ? { dataVersion: q.dataVersion } : {}),
     limit: page.pageSize + 1, offset: page.offset
   });
 }

@@ -581,6 +581,7 @@ export function buildDemoProvenanceV2(
     metricVersions: Object.fromEntries(metricIds.map((id) => [id, `${id}@demo`])),
     environmentTier: 'mock',
     isSynthetic: true,
+    dataVersion: 'actual',
     truncated: false,
     reusedFromRunCache: false,
   };

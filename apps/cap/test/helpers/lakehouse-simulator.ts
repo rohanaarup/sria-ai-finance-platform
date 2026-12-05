@@ -9,7 +9,7 @@
  * statement so tests can prove that refused queries never reached the platform.
  */
 import { DatabaseSync } from 'node:sqlite';
-import type { FinanceRecord, GoldJournalLineRow } from '@sria/contracts';
+import type { FinanceRecord, GoldJournalLineRow, PlanVersion } from '@sria/contracts';
 import { SqlTransportError } from '../../srv/lib/providers/fabric/errors.ts';
 import type { SqlErrorKind } from '../../srv/lib/providers/fabric/errors.ts';
 import { AdapterError } from '../../srv/lib/providers/adapter-contract.ts';
@@ -20,6 +20,7 @@ export type GoldRowInput = Omit<GoldJournalLineRow, 'amount' | 'fiscal_year' | '
   amount: number | string; fiscal_year: number; fiscal_period: string; posting_date: string;
 };
 
+export type GoldPlanRowInput = GoldRowInput & { data_version: PlanVersion };
 const COLUMNS = ['tenant_id', 'record_id', 'company_code', 'fiscal_year', 'fiscal_period', 'posting_date', 'gl_account', 'account_type', 'amount', 'currency', 'debit_credit', 'business_unit', 'cost_center', 'document_id', 'source_system'] as const;
 
 export class LakehouseSimulator implements SqlTransport {
@@ -29,11 +30,13 @@ export class LakehouseSimulator implements SqlTransport {
   readonly calls: BuiltStatement[] = [];
   private readonly db: DatabaseSync;
   private readonly view: string;
+  private readonly planView: string;
   private faults: Array<{ kind: SqlErrorKind; retryAfterMs?: number } | 'raw-secret-error'> = [];
   private delayMs = 0;
 
-  constructor(opts: { view?: string; rows?: GoldRowInput[] } = {}) {
+  constructor(opts: { view?: string; planView?: string; rows?: GoldRowInput[]; planRows?: GoldPlanRowInput[] } = {}) {
     this.view = opts.view ?? 'gold.fin_journal_line';
+    this.planView = opts.planView ?? 'gold.fin_plan_line';
     this.db = new DatabaseSync(':memory:');
     const [schema, table] = this.view.includes('.') ? this.view.split('.') as [string, string] : ['main', this.view];
     if (schema !== 'main') this.db.exec(`ATTACH DATABASE ':memory:' AS ${schema}`);
@@ -41,7 +44,13 @@ export class LakehouseSimulator implements SqlTransport {
       tenant_id TEXT NOT NULL, record_id TEXT, company_code TEXT, fiscal_year INTEGER, fiscal_period TEXT, posting_date TEXT,
       gl_account TEXT, account_type TEXT, amount NUMERIC, currency TEXT, debit_credit TEXT, business_unit TEXT, cost_center TEXT,
       document_id TEXT, source_system TEXT)`);
+    const [ps, pt] = this.planView.split('.') as [string, string];
+    this.db.exec(`CREATE TABLE ${ps}.${pt} (
+      tenant_id TEXT NOT NULL, record_id TEXT, company_code TEXT, fiscal_year INTEGER, fiscal_period TEXT, posting_date TEXT,
+      gl_account TEXT, account_type TEXT, amount NUMERIC, currency TEXT, debit_credit TEXT, business_unit TEXT, cost_center TEXT,
+      document_id TEXT, source_system TEXT, data_version TEXT NOT NULL)`);
     if (opts.rows) this.seed(opts.rows);
+    if (opts.planRows) this.seedPlan(opts.planRows);
   }
 
   describe(): string { return 'SIMULATED lakehouse (not live)'; }
@@ -49,6 +58,12 @@ export class LakehouseSimulator implements SqlTransport {
   seed(rows: GoldRowInput[]): void {
     const ins = this.db.prepare(`INSERT INTO ${this.view} (${COLUMNS.join(', ')}) VALUES (${COLUMNS.map(() => '?').join(', ')})`);
     for (const r of rows) ins.run(...COLUMNS.map((c) => (r as Record<string, unknown>)[c] === undefined ? null : (r as Record<string, unknown>)[c] as string | number | null));
+  }
+
+  seedPlan(rows: GoldPlanRowInput[]): void {
+    const cols = [...COLUMNS, 'data_version'] as const;
+    const ins = this.db.prepare(`INSERT INTO ${this.planView} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`);
+    for (const r of rows) ins.run(...cols.map((c) => (r as Record<string, unknown>)[c] === undefined ? null : (r as Record<string, unknown>)[c] as string | number | null));
   }
 
   /** Make the next `times` calls fail with a classified error. */

@@ -16,7 +16,7 @@
  */
 import { createHash } from 'node:crypto';
 import type { AdapterCapabilities } from '@sria/contracts';
-import { AdapterError } from '../adapter-contract.ts';
+import { AdapterError, assertActualOnly } from '../adapter-contract.ts';
 import type { FinanceSourceAdapter, AdapterQuery, AdapterPage, AdapterContext } from '../adapter-contract.ts';
 import type { ODataTransport } from './odata-client.ts';
 import { errorFromStatus, isRetryable, ThrottledError } from './errors.ts';
@@ -112,6 +112,7 @@ export class S4HanaODataAdapter implements FinanceSourceAdapter {
     const queryHash = createHash('sha256').update(JSON.stringify({ q, cursor: opts.cursor ?? null, size: opts.pageSize })).digest('hex');
     let attempts = 0, rowCount = 0, outcome: string = 'OK';
     try {
+      assertActualOnly(q);
       if (!(opts.pageSize > 0)) throw new AdapterError('BAD_QUERY', 'pageSize must be positive');
       if (opts.pageSize > this.o.maxPageSize) throw new AdapterError('BAD_QUERY', `pageSize ${opts.pageSize} exceeds the adapter maximum ${this.o.maxPageSize}`);
       if (!q.companyCodes.length) throw new AdapterError('BAD_QUERY', 'At least one company code is required');

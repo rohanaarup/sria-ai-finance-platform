@@ -120,6 +120,9 @@ const EnvSchema = z.object({
   FABRIC_GOLD_VIEW: z.string().regex(/^[a-z][a-z0-9_]{0,40}(\.[a-z][a-z0-9_]{0,60})?$/, 'schema.view or view, lowercase letters, digits, underscore').default('gold.fin_journal_line'),
   // CANDIDATE: the audience commonly used for the Fabric / Azure SQL endpoint; confirm against the live evidence.
   FABRIC_TOKEN_SCOPE: z.string().regex(/^https:\/\/[A-Za-z0-9./-]+\/\.default$/).default('https://database.windows.net/.default'),
+  // G2-13: the plan view (budget / forecast / scenario) and whether connections may serve plan versions by default. Off until a plan source is verified (D-28).
+  FABRIC_PLAN_VIEW: z.string().regex(/^[a-z][a-z0-9_]{0,40}(\.[a-z][a-z0-9_]{0,60})?$/, 'schema.view or view, lowercase letters, digits, underscore').default('gold.fin_plan_line'),
+  FABRIC_PLAN_VERSIONS: z.enum(['on', 'off']).default('off'),
   FABRIC_BALANCE_CHECK: z.enum(['on', 'off']).default('off'),
   FABRIC_BAD_ROW_POLICY: z.enum(['flag', 'refuse']).default('flag'),
   // Datasphere is NOT live: 'on' enables the fixture-backed slot in mock/local tiers only.
@@ -138,6 +141,8 @@ export interface AppConfig {
     allowedHosts: string[];
     verified: boolean;
     goldView: string;
+    planView: string;
+    planVersions: boolean;
     tokenScope: string;
     balanceCheck: boolean;
     badRowPolicy: 'flag' | 'refuse';
@@ -302,7 +307,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     s4DestinationName: e.FINANCE_S4HANA_DESTINATION_NAME,
     fabric: {
       endpoints: fabricEndpoints, defaultEndpoint: e.FABRIC_DEFAULT_ENDPOINT, allowedHosts, verified: e.FABRIC_VERIFIED === 'true',
-      goldView: e.FABRIC_GOLD_VIEW, tokenScope: e.FABRIC_TOKEN_SCOPE, balanceCheck: e.FABRIC_BALANCE_CHECK === 'on', badRowPolicy: e.FABRIC_BAD_ROW_POLICY
+      goldView: e.FABRIC_GOLD_VIEW, planView: e.FABRIC_PLAN_VIEW, planVersions: e.FABRIC_PLAN_VERSIONS === 'on', tokenScope: e.FABRIC_TOKEN_SCOPE, balanceCheck: e.FABRIC_BALANCE_CHECK === 'on', badRowPolicy: e.FABRIC_BAD_ROW_POLICY
     },
     datasphereSlot: e.DATASPHERE_SLOT === 'on',
     aiProvider: e.AI_RUNTIME_PROVIDER,
