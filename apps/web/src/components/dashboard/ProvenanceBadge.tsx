@@ -5,6 +5,7 @@ import { Badge } from '../ui/Badge';
 import { Popover } from '../ui/Popover';
 import { Tooltip } from '../ui/Tooltip';
 import {
+  dataVersionLabel,
   flagScope,
   flagsForMetrics,
   formatClock,
@@ -56,6 +57,8 @@ export const ProvenanceBadge: React.FC<ProvenanceBadgeProps> = ({
   const v2 = provenance.v2;
   const source = sourceLabel(provenance);
   const synthetic = source === 'Synthetic';
+  const version = dataVersionLabel(v2);
+  const planData = v2 !== undefined && version !== 'Actual';
   const flags = v2 ? flagsForMetrics(v2.qualityFlags, metricIds) : [];
   const summary = summarizeSeverity(flags);
   const stale = staleSnapshot || Boolean(v2?.freshness.stale);
@@ -65,6 +68,7 @@ export const ProvenanceBadge: React.FC<ProvenanceBadgeProps> = ({
   const ariaLabel = [
     `Data provenance${contextLabel ? ` for ${contextLabel}` : ''}:`,
     source,
+    planData ? `${version} data` : null,
     freshness,
     staleSnapshot ? 'saved snapshot' : null,
     v2 ? `quality ${summary.label}` : 'provenance v1',
@@ -124,6 +128,7 @@ export const ProvenanceBadge: React.FC<ProvenanceBadgeProps> = ({
           />
           {prefix && <span className="prov-badge__sep">{prefix}</span>}
           <span>{source}</span>
+          {planData && <span className="prov-badge__stale">{version}</span>}
           {!compact && (
             <>
               <span className="prov-badge__sep" aria-hidden>·</span>
@@ -159,7 +164,7 @@ export const ProvenanceBadge: React.FC<ProvenanceBadgeProps> = ({
         >
           <div className="prov-panel__head">
             <span className="prov-panel__title">Data provenance{contextLabel ? ` · ${contextLabel}` : ''}</span>
-            <Badge tone={synthetic ? 'warning' : 'positive'}>{synthetic ? 'Synthetic' : 'Live SAP'}</Badge>
+            <Badge tone={synthetic ? 'warning' : 'positive'}>{source}</Badge>
           </div>
 
           {!v2 ? (
@@ -177,6 +182,7 @@ export const ProvenanceBadge: React.FC<ProvenanceBadgeProps> = ({
           ) : (
             <>
               <dl className="prov-dl">
+                <Row label="Data version">{version}</Row>
                 <Row label="Source system">
                   <span className="font-mono">{v2.sourceSystem}</span>
                 </Row>

@@ -34,6 +34,7 @@ export * from './data-product.js';
 export * from './platform.js';
 export * from './data-version.js';
 export * from './variance.js';
+export * from './bi.js';
 
 // G2-04: AgentGoal and evaluation case formats
 export * from './agent-goal.js';

@@ -1,7 +1,7 @@
 # Approved AI Tool Catalog (G2-06 — §11 Governed Manifests)
 
 **Phase:** G2-06 — Governed Tool Platform & Analytical Tools (`ADR-010`)  
-**Status:** Active & Enforced (`createGovernedToolRegistry()` registers 18 tools; registration fails closed if any §11 field is missing)
+**Status:** Active & Enforced (`createGovernedToolRegistry()` registers 23 tools; registration fails closed if any §11 field is missing)
 
 ---
 
@@ -15,12 +15,12 @@ In accordance with **ADR-003** and **ADR-010**:
 
 ---
 
-## 2. Registered Tool Families (18 Tools: P0, P1, P2)
+## 2. Registered Tool Families (23 Tools: P0, P1, P2)
 
 ### Finance Family
 | Tool | Version | Priority | Permissions | Risk | Idempotency | Timeout | Digest Fields |
 |---|---|:---:|---|---|---|---|---|
-| `get_finance_metrics` | `2.0.0` | P0 | FinanceAnalyst, FinanceManager, TenantAdmin | low | `pure` | 10,000ms | `companyCode, fiscalYear, fiscalPeriod, sourceType, isSynthetic, recordCount, calculatedAt, metrics, dataQuality, provenance` |
+| `get_finance_metrics` | `2.1.0` *(G2-14: optional `dataVersion`, `source`)* | P0 | FinanceAnalyst, FinanceManager, TenantAdmin | low | `pure` | 10,000ms | `companyCode, fiscalYear, fiscalPeriod, sourceType, isSynthetic, recordCount, calculatedAt, metrics, dataQuality, provenance` |
 | `get_finance_breakdown` | `1.0.0` | P1 | FinanceAnalyst, FinanceManager, TenantAdmin | low | `pure` | 10,000ms | `companyCode, fiscalYear, groupBy, slices, isSynthetic, provenance` |
 
 ### Analytic Family
@@ -30,6 +30,7 @@ In accordance with **ADR-003** and **ADR-010**:
 | `compare_periods` | `1.0.0` | P1 | FinanceAnalyst, FinanceManager, TenantAdmin | low | `pure` | 12,000ms | `kind, baselineLabel, targetLabel, currency, rows, isSynthetic, provenance, qualityFlags` |
 | `explain_variance` | `1.0.0` | P1 | FinanceAnalyst, FinanceManager, TenantAdmin | low | `pure` | 12,000ms | `entity, metricId, metricLabel, currency, baselinePeriodLabel, targetPeriodLabel, baselineValue, targetValue, totalDelta, totalDeltaText, percentChange, percentChangeText, direction, breakdownDimension, drivers, narrative, grounded, isSynthetic, provenance` |
 | `analyze_trend` | `1.0.0` | P1 | FinanceAnalyst, FinanceManager, TenantAdmin | low | `pure` | 10,000ms | `entity, fiscalYear, metricId, metricLabel, currency, direction, min, max, average, points, isSynthetic, provenance` |
+| `get_variance_vs_plan` *(G2-14)* | `1.0.0` | P1 | FinanceAnalyst, FinanceManager, TenantAdmin | low | `pure` | 15,000ms | `query, entries, provenance, converted` |
 | `detect_anomalies` *(provisional D-11)* | `0.1.0` | P2 | FinanceAnalyst, FinanceManager, TenantAdmin | low | `pure` | 10,000ms | `entity, fiscalYear, metricId, methodStatus, mean, stdDev, anomalies, isSynthetic, provenance` |
 
 ### Dashboard Family
@@ -47,6 +48,8 @@ In accordance with **ADR-003** and **ADR-010**:
 | `get_metric_definition` | `1.0.0` | P0 | FinanceAnalyst, FinanceManager, MetricApprover, TenantAdmin | low | `pure` | 5,000ms | `found, metricId, explanation, version, status, executable, aliases` |
 | `search_glossary` | `1.0.0` | P0 | FinanceAnalyst, FinanceManager, MetricApprover, TenantAdmin | low | `pure` | 5,000ms | `query, exactResolution, scannedMetricIds, unsupportedTerms` |
 | `get_data_provenance` | `1.0.0` | P0 | FinanceAnalyst, FinanceManager, TenantAdmin | low | `pure` | 8,000ms | `citation, provenance` |
+| `list_data_sources` *(G2-14)* | `1.0.0` | P1 | FinanceAnalyst, FinanceManager, TenantAdmin | low | `pure` | 5,000ms | `sources` |
+| `open_bi_report` *(G2-14)* | `1.0.0` | P1 | FinanceAnalyst, FinanceManager, TenantAdmin | low | `pure` | 5,000ms | `available, link, reason, message` |
 | `get_run_status` | `1.0.0` | P1 | FinanceAnalyst, FinanceManager, TenantAdmin | low | `pure` | 5,000ms | `found, runId, state, stepCount, usage, traceId, failureCode` |
 | `build_report` *(provisional D-12)* | `1.0.0` | P2 | FinanceAnalyst, FinanceManager, TenantAdmin | low | `pure` | 15,000ms | `reportId, title, generatedAt, isSynthetic, summary, sections, citations` |
 | `export_report` *(local formats only per D-12)* | `1.0.0` | P2 | FinanceAnalyst, FinanceManager, TenantAdmin | low | `pure` | 5,000ms | `reportId, format, mimeType, filename, byteLength` |

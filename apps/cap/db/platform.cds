@@ -1,6 +1,7 @@
 namespace sria.finance;
 
 using { sria.finance.DataSourceReferences } from './metric-config';
+using { cuid, managed } from '@sap/cds/common';
 
 /**
  * G2-12 — customer architecture registry.
@@ -28,4 +29,25 @@ extend DataSourceReferences with {
   status             : String(10) default 'ACTIVE';   // ACTIVE | DISABLED
   verified           : Boolean default false;     // true only after live conformance evidence exists
   verifiedAt         : Timestamp;
+}
+
+/**
+ * G2-14 — BI report references (link-out first).
+ *
+ * A tenant-scoped REGISTRY of the BI reports a user may be pointed to. REFERENCES ONLY, like the
+ * entity above: an alias, a title and an https link. No token, key or credential column exists, and
+ * the contracts package rejects a link that carries one (BiReportRefSchema). Rows are created by
+ * database row; there is no write API.
+ *   embeddable — the report may be shown inside the application when the embedding capability is on.
+ *   allowedRoles — JSON array of role names; empty means any role the tool already allows.
+ */
+entity BiReportReferences : cuid, managed {
+  tenantId     : String(100) not null;
+  reportId     : String(64)  not null;
+  title        : String(120) not null;
+  platform     : String(10)  not null;       // 'powerbi' | 'sac'
+  url          : String(500) not null;       // https link, no credentials
+  embeddable   : Boolean default false;
+  allowedRoles : String(500) default '[]';
+  status       : String(10)  default 'ACTIVE';
 }

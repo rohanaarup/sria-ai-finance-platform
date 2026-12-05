@@ -17,6 +17,9 @@ import {
   ApprovalRequestViewSchema,
   AuditCompletenessReportSchema,
   BASELINE_METRIC_CATALOG,
+  BiLinkSchema,
+  DataSourceInfoSchema,
+  EmbedTokenResponseSchema,
   ConversationViewSchema,
   FeedbackEventViewSchema,
   MemorySnapshotSchema,
@@ -29,6 +32,9 @@ import {
   ViewerContextSchema,
 } from '@sria/contracts';
 import type {
+  BiLink,
+  DataSourceInfo,
+  EmbedTokenResponse,
   AdminQualitySnapshot,
   AgentEvent,
   AgentGoal,
@@ -733,6 +739,76 @@ export class ApiClient {
       }
     }
     return buildDemoMetricCatalog();
+  }
+
+  /**
+   * Data sources the caller's workspace may read (G2-14). Never contains an endpoint or credential.
+   * In browser-only demo mode there is one synthetic source.
+   */
+  static async getDataSources(): Promise<DataSourceInfo[]> {
+    if (!localOnly()) {
+      try {
+        const res = await fetch(`${getBaseUrl()}/api/v1/bi/dataSources()`, { signal: AbortSignal.timeout(3000) });
+        assertOk(res, 'Data sources');
+        const data = await res.json();
+        const raw = typeof data?.value === 'string' ? JSON.parse(data.value) : data?.value;
+        const parsed = DataSourceInfoSchema.array().safeParse(raw);
+        if (!parsed.success) throw new ApiUnavailableError('Data sources returned an invalid payload.');
+        return parsed.data;
+      } catch (err) {
+        failOrFallback(err, 'Data sources');
+      }
+    }
+    return [{ alias: 'default', platformType: 'mock', label: 'Synthetic demo data', isSynthetic: true, verified: false, status: 'ACTIVE', dataVersions: ['actual'], isDefault: true }];
+  }
+
+  /** BI reports the caller may open (link-out). Empty when none is registered or in browser-only demo mode. */
+  static async getBiReports(): Promise<BiLink[]> {
+    if (!localOnly()) {
+      try {
+        const res = await fetch(`${getBaseUrl()}/api/v1/bi/reports()`, { signal: AbortSignal.timeout(3000) });
+        assertOk(res, 'BI reports');
+        const data = await res.json();
+        const raw = typeof data?.value === 'string' ? JSON.parse(data.value) : data?.value;
+        const parsed = BiLinkSchema.array().safeParse(raw);
+        if (!parsed.success) throw new ApiUnavailableError('BI reports returned an invalid payload.');
+        return parsed.data;
+      } catch (err) {
+        failOrFallback(err, 'BI reports');
+      }
+    }
+    return [];
+  }
+
+  /** Whether embedded reports are enabled on the server. Link-out does not depend on it. */
+  static async getBiEmbedStatus(): Promise<{ enabled: boolean; stubProvider: boolean }> {
+    if (!localOnly()) {
+      try {
+        const res = await fetch(`${getBaseUrl()}/api/v1/bi/embedStatus()`, { signal: AbortSignal.timeout(3000) });
+        assertOk(res, 'BI embed status');
+        const data = await res.json();
+        return { enabled: data?.enabled === true, stubProvider: data?.stubProvider !== false };
+      } catch (err) {
+        failOrFallback(err, 'BI embed status');
+      }
+    }
+    return { enabled: false, stubProvider: true };
+  }
+
+  /**
+   * Short-lived, report-scoped embed token for the signed-in user. Returned to the caller only: do not
+   * store, log or put it in a URL. Throws ApiUnavailableError when embedding is off (403) or the report
+   * cannot be embedded for this user (404).
+   */
+  static async requestBiEmbedToken(reportId: string): Promise<EmbedTokenResponse> {
+    if (localOnly()) throw new ApiUnavailableError('Embedded reports are not available in demo mode. Use the link.');
+    const res = await fetch(`${getBaseUrl()}/api/v1/bi/embedToken`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reportId }),
+    });
+    assertOk(res, 'Embedded report');
+    const parsed = EmbedTokenResponseSchema.safeParse(await res.json());
+    if (!parsed.success) throw new ApiUnavailableError('Embedded report returned an invalid response.');
+    return parsed.data;
   }
 
   /**

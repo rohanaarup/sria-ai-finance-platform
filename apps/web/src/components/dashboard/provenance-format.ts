@@ -80,6 +80,14 @@ export function sourceLabel(p: Pick<ProvenanceMetadata, 'sourceType' | 'isSynthe
   return 'Unverified source';
 }
 
+/** Data version of a result: undefined (older results) means actual; an unrecognised value is shown as unknown, never as actual. */
+export function dataVersionLabel(v2: { dataVersion?: unknown } | undefined): string {
+  const v = v2?.dataVersion;
+  if (v === undefined || v === null) return 'Actual';
+  const map: Record<string, string> = { actual: 'Actual', budget: 'Budget', forecast: 'Forecast', scenario: 'Scenario' };
+  return typeof v === 'string' && v in map ? map[v]! : 'Unknown version';
+}
+
 /** Human-readable scope of a flag: "Company 1000 · P03 · total_revenue" or "All results". */
 export function flagScope(flag: QualityFlag): string {
   const parts: string[] = [];

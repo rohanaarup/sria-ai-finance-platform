@@ -90,8 +90,8 @@ const SAMPLE_SPEC: DashboardSpec = {
   }
 };
 
-describe('G2-06.3 — Every Governed Tool (All 20): Success, Validation, Authz, Timeout & Idempotency', () => {
-  it('verifies success, validation error, authz error, AbortSignal timeout, and idempotency across all 20 tools', async () => {
+describe('G2-06.3 — Every Governed Tool (All 23): Success, Validation, Authz, Timeout & Idempotency', () => {
+  it('verifies success, validation error, authz error, AbortSignal timeout, and idempotency across all 23 tools', async () => {
     await ensureSemanticLoaded();
     resetApprovalService();
     const { url } = await connectTestDb();
@@ -101,7 +101,7 @@ describe('G2-06.3 — Every Governed Tool (All 20): Success, Validation, Authz, 
       const repo = new DashboardRepository();
       const registry = createGovernedToolRegistry({ dashboardRepo: repo });
       const toolNames = registry.listToolNames();
-      assert.equal(toolNames.length, 20);
+      assert.equal(toolNames.length, 23);
 
       // Seed a report and saved dashboards for tools needing prior artifacts
       const reportDoc = await registry.execute(
@@ -177,7 +177,11 @@ describe('G2-06.3 — Every Governed Tool (All 20): Success, Validation, Authz, 
         get_data_provenance: { args: { companyCode: '1000', fiscalYear: 2026, metrics: ['total_revenue'] }, ctx: ANALYST_CTX },
         get_run_status: { args: { runId: seedRunId }, ctx: ANALYST_CTX },
         build_report: { args: { companyCode: '1000', fiscalYear: 2026, metrics: ['total_revenue'] }, ctx: ANALYST_CTX },
-        export_report: { args: { report: reportDoc, format: 'markdown' }, ctx: ANALYST_CTX }
+        export_report: { args: { report: reportDoc, format: 'markdown' }, ctx: ANALYST_CTX },
+        // G2-14
+        get_variance_vs_plan: { args: { companyCode: '1000', fiscalYear: 2026, metrics: ['total_revenue'], compareTo: 'budget' }, ctx: ANALYST_CTX },
+        list_data_sources: { args: {}, ctx: ANALYST_CTX },
+        open_bi_report: { args: { reportId: 'finance_overview' }, ctx: ANALYST_CTX }
       };
 
       const idempStore = new IdempotencyStore();

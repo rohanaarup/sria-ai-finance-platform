@@ -11,6 +11,7 @@ import type { ExecutionContext } from '../../../ai/tool-registry.ts';
 import { getPerformance, type DataSourceOverride } from '../../../dataproduct/financial-performance.ts';
 import { loadConfig, type EnvironmentTier } from '../../../lib/config/app-config.ts';
 import { ensureSemanticLoaded } from '../../../semantic/runtime.ts';
+import { platformLabel } from '../../../dataproduct/sources.ts';
 import type { ToolManifest } from '../manifest.ts';
 
 export const GetDataProvenanceInputSchema = z.object({
@@ -88,7 +89,7 @@ export function createGetDataProvenanceTool(
 
       const p = perf.provenance;
       const versions = Object.entries(p.metricVersions).map(([k, v]) => `${k}=${v}`).join(', ');
-      const citation = `Source: ${p.sourceSystem} (${p.isSynthetic ? 'Synthetic Mock' : 'S/4HANA Live'}, tier=${p.environmentTier}), Retrieved: ${p.retrievedAt}, Freshness age: ${p.freshness.ageSeconds}s/${p.freshness.ttlSeconds}s, Versions: ${versions}, QueryHash: ${p.queryHash.slice(0, 12)}.`;
+      const citation = `Source: ${p.sourceSystem} (${platformLabel(p.sourceType, p.isSynthetic)}, version=${p.dataVersion}, tier=${p.environmentTier}), Retrieved: ${p.retrievedAt}, Freshness age: ${p.freshness.ageSeconds}s/${p.freshness.ttlSeconds}s, Versions: ${versions}, QueryHash: ${p.queryHash.slice(0, 12)}.`;
 
       return {
         provenance: p,

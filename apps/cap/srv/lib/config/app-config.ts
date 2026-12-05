@@ -126,7 +126,12 @@ const EnvSchema = z.object({
   FABRIC_BALANCE_CHECK: z.enum(['on', 'off']).default('off'),
   FABRIC_BAD_ROW_POLICY: z.enum(['flag', 'refuse']).default('flag'),
   // Datasphere is NOT live: 'on' enables the fixture-backed slot in mock/local tiers only.
-  DATASPHERE_SLOT: z.enum(['on', 'off']).default('off')
+  DATASPHERE_SLOT: z.enum(['on', 'off']).default('off'),
+  // G2-14: embedded BI. OFF by default: link-out always works. 'stub' is a development stand-in that mints NON-Power-BI tokens
+  // and is refused in pilot/production; a real provider needs verified capacity (decision D-24).
+  BI_EMBED: z.enum(['on', 'off']).default('off'),
+  BI_EMBED_PROVIDER: z.enum(['stub']).default('stub'),
+  BI_EMBED_TTL_SECONDS: z.coerce.number().int().min(30).max(600).default(300)
 });
 
 export interface AppConfig {
@@ -149,6 +154,8 @@ export interface AppConfig {
   };
   /** G2-12: fixture-backed Datasphere slot (never live). */
   datasphereSlot: boolean;
+  /** G2-14: embedded BI capability (off by default; link-out does not depend on it). */
+  biEmbed: { enabled: boolean; provider: 'stub'; ttlSeconds: number };
   aiProvider: 'mock' | 'replay' | 'openai' | 'anthropic' | 'azure-openai' | 'gemini-api';
   aiApiKey?: string;
   aiEndpoint?: string;
@@ -270,6 +277,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       problems.push(`APP_ENV_TIER=${tier} cannot use an unverified fabric provider: complete the live checks in docs/data/FABRIC-FIELD-EVIDENCE.md, then set FABRIC_VERIFIED=true`);
     }
   }
+  if (e.BI_EMBED === 'on' && (tier === 'pilot' || tier === 'production') && e.BI_EMBED_PROVIDER === 'stub') {
+    problems.push(`APP_ENV_TIER=${tier} cannot enable BI_EMBED with the stub provider: it mints stand-in tokens, not Power BI tokens`);
+  }
   if (e.FINANCE_DATA_PROVIDER === 'datasphere') {
     if (tier === 'pilot' || tier === 'production') problems.push(`APP_ENV_TIER=${tier} cannot use the datasphere provider: it is a fixture-only slot and is not live`);
     if (e.DATASPHERE_SLOT !== 'on') problems.push('FINANCE_DATA_PROVIDER=datasphere requires DATASPHERE_SLOT=on (a fixture-backed slot, labelled not live)');
@@ -310,6 +320,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       goldView: e.FABRIC_GOLD_VIEW, planView: e.FABRIC_PLAN_VIEW, planVersions: e.FABRIC_PLAN_VERSIONS === 'on', tokenScope: e.FABRIC_TOKEN_SCOPE, balanceCheck: e.FABRIC_BALANCE_CHECK === 'on', badRowPolicy: e.FABRIC_BAD_ROW_POLICY
     },
     datasphereSlot: e.DATASPHERE_SLOT === 'on',
+    biEmbed: { enabled: e.BI_EMBED === 'on', provider: e.BI_EMBED_PROVIDER, ttlSeconds: e.BI_EMBED_TTL_SECONDS },
     aiProvider: e.AI_RUNTIME_PROVIDER,
     aiApiKey: e.AI_RUNTIME_API_KEY,
     aiEndpoint: e.AI_RUNTIME_ENDPOINT,

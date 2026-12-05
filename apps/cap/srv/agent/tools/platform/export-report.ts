@@ -90,7 +90,7 @@ export function createExportReportTool(): ToolManifest<ExportReportInput, Export
           '',
           `- Report ID: \`${report.reportId}\``,
           `- Generated: ${report.generatedAt}`,
-          `- Source: ${report.citations.sourceSystem} (${report.isSynthetic ? 'Synthetic Mock' : 'S/4HANA Live'})`,
+          `- Source: ${report.citations.sourceSystem} (${report.isSynthetic ? 'synthetic data' : 'non-synthetic data'})`,
           '',
           report.summary,
           ''

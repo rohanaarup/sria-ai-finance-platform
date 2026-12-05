@@ -6,11 +6,12 @@
  * and returns digest-only normalized metrics + provenance v2 (never raw rows).
  */
 import { z } from 'zod';
-import { MetricIdEnum, ProvenanceV2Schema } from '@sria/contracts';
+import { DataVersionEnum, MetricIdEnum, ProvenanceV2Schema } from '@sria/contracts';
 import type { ProvenanceV2 } from '@sria/contracts';
 import type { ExecutionContext } from '../../../ai/tool-registry.ts';
 import { DataQualityError } from '../../../lib/finance/calculation-engine.ts';
-import { getPerformance, legacyFetchRecords } from '../../../dataproduct/financial-performance.ts';
+import { getPerformance, legacyFetchRecords, DataProductError } from '../../../dataproduct/financial-performance.ts';
+import { validateSourceChoice } from '../../../dataproduct/sources.ts';
 import type { DataSourceOverride } from '../../../dataproduct/financial-performance.ts';
 import { toApiNumber, toFixedString } from '../../../lib/finance/decimal.ts';
 import { evaluateMetrics } from '../../../semantic/evaluate.ts';
@@ -23,7 +24,11 @@ export const GetFinanceMetricsParamsSchema = z.object({
   companyCode: z.string().min(1, 'Company code is required').regex(/^[A-Za-z0-9_]{1,10}$/, 'Invalid company code'),
   fiscalYear: z.number().int().min(2000).max(2100),
   fiscalPeriod: z.string().regex(/^([0-1][0-9]|20\d{2}-[0-1][0-9])$/).optional(),
-  metrics: z.array(MetricIdEnum).min(1, 'At least one allowlisted metric is required')
+  metrics: z.array(MetricIdEnum).min(1, 'At least one allowlisted metric is required'),
+  /** G2-14: which data version to read. Omitted means actual. A source that cannot serve it refuses. */
+  dataVersion: DataVersionEnum.optional(),
+  /** G2-14: a data source alias from list_data_sources. Validated against the caller's tenant; omitted means the tenant's default source. */
+  source: z.string().regex(/^[A-Za-z][A-Za-z0-9_.-]{0,99}$/, 'Invalid source alias').optional()
 }).strict();
 
 export type GetFinanceMetricsParams = z.infer<typeof GetFinanceMetricsParamsSchema>;
@@ -52,6 +57,7 @@ export const GetFinanceMetricsResultSchema = z.object({
   fiscalPeriod: z.string().optional(),
   sourceType: z.enum(['mock', 's4hana', 'fabric', 'datasphere']),
   isSynthetic: z.boolean(),
+  dataVersion: DataVersionEnum.optional(),
   recordCount: z.number().int().nonnegative(),
   calculatedAt: z.string(),
   metrics: z.array(z.object({
@@ -79,6 +85,7 @@ export interface GetFinanceMetricsResult {
   fiscalPeriod?: string;
   sourceType: 'mock' | 's4hana' | 'fabric' | 'datasphere';
   isSynthetic: boolean;
+  dataVersion?: 'actual' | 'budget' | 'forecast' | 'scenario';
   recordCount: number;
   calculatedAt: string;
   metrics: ComputedMetricValue[];
@@ -92,7 +99,7 @@ export function createGetFinanceMetricsTool(
 ): ToolManifest<GetFinanceMetricsParams, GetFinanceMetricsResult> {
   return {
     name: 'get_finance_metrics',
-    version: '2.0.0',
+    version: '2.1.0',
     family: 'finance',
     priority: 'P0',
     purpose: 'Retrieve authorized financial metrics calculated deterministically from governed postings.',
@@ -111,6 +118,7 @@ export function createGetFinanceMetricsTool(
       'fiscalPeriod',
       'sourceType',
       'isSynthetic',
+      'dataVersion',
       'recordCount',
       'calculatedAt',
       'metrics',
@@ -131,6 +139,7 @@ export function createGetFinanceMetricsTool(
       ...(r.fiscalPeriod ? { fiscalPeriod: r.fiscalPeriod } : {}),
       sourceType: r.sourceType,
       isSynthetic: r.isSynthetic,
+      ...(r.dataVersion ? { dataVersion: r.dataVersion } : {}),
       recordCount: r.recordCount,
       calculatedAt: r.calculatedAt,
       metrics: r.metrics.map((m) => ({
@@ -162,7 +171,11 @@ export function createGetFinanceMetricsTool(
       const period = params.fiscalPeriod ? params.fiscalPeriod.slice(-2) : undefined;
       const currencyOf = (c: string) => new Intl.NumberFormat('en-US', { style: 'currency', currency: c === 'XXX' ? 'USD' : c });
 
-      if (!loadConfig().dataProduct) return legacyExecute(params, ctx, tier, period, source);
+      validateSourceChoice(ctx.organizationId, params.source, tier);
+      if (!loadConfig().dataProduct) {
+        if (params.dataVersion && params.dataVersion !== 'actual') throw new DataProductError('BAD_QUERY', `The data version "${params.dataVersion}" needs the data product, which is switched off.`);
+        return legacyExecute(params, ctx, tier, period, source);
+      }
 
       const result = await getPerformance(
         {
@@ -171,7 +184,8 @@ export function createGetFinanceMetricsTool(
           periodFrom: period ?? '01',
           periodTo: period ?? '16',
           metrics: params.metrics,
-          groupBy: ['company_code']
+          groupBy: ['company_code'],
+          ...(params.dataVersion ? { dataVersion: params.dataVersion } : {})
         },
         { tenant: ctx.organizationId, userId: ctx.userId, roles: ctx.userRoles, runCache: ctx.runCache, signal: signal ?? ctx.signal },
         { source, tier }
@@ -204,6 +218,7 @@ export function createGetFinanceMetricsTool(
         ...(params.fiscalPeriod ? { fiscalPeriod: params.fiscalPeriod } : {}),
         sourceType: result.provenance.sourceType,
         isSynthetic: result.provenance.isSynthetic,
+        dataVersion: result.provenance.dataVersion,
         recordCount: result.provenance.recordCount,
         calculatedAt: result.provenance.retrievedAt,
         metrics: metricList,

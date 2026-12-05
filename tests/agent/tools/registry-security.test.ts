@@ -22,7 +22,7 @@ const CTX = {
 };
 
 describe('G2-06.1 & G2-08.4 — §11 Manifest Completeness & Governance Registration', () => {
-  it('registers all 20 governed tools (including approval-gated share/delete/export) and blocks SAP write-back & exfil tools', () => {
+  it('registers all 23 governed tools (including approval-gated share/delete/export) and blocks SAP write-back & exfil tools', () => {
     const registry = createGovernedToolRegistry();
     const names = registry.listToolNames().sort();
     const expected = [
@@ -40,7 +40,10 @@ describe('G2-06.1 & G2-08.4 — §11 Manifest Completeness & Governance Registra
       'get_finance_metrics',
       'get_metric_definition',
       'get_run_status',
+      'get_variance_vs_plan',
+      'list_data_sources',
       'modify_dashboard',
+      'open_bi_report',
       'refresh_dashboard',
       'reopen_dashboard',
       'save_dashboard',
@@ -49,7 +52,7 @@ describe('G2-06.1 & G2-08.4 — §11 Manifest Completeness & Governance Registra
     ].sort();
 
     assert.deepEqual(names, expected);
-    assert.equal(registry.listManifests().length, 20);
+    assert.equal(registry.listManifests().length, 23);
 
     // G2-08: approval-gated tools registered with explicit approval metadata
     assert.equal(registry.get('share_dashboard')?.approval, 'on-share');

@@ -161,7 +161,7 @@ export const POLICY_RULES: readonly PolicyRuleSpec[] = [
     ruleId: 'POL-ALLOW-ANALYTIC',
     description: 'Allow deterministic comparative, variance, and trend analytic tools for authorized roles.',
     priority: 230,
-    tools: ['compare_entities', 'compare_periods', 'explain_variance', 'analyze_trend'],
+    tools: ['compare_entities', 'compare_periods', 'explain_variance', 'analyze_trend', 'get_variance_vs_plan'],
     decision: 'ALLOW',
     reasonCode: 'ALLOW_ANALYTIC_LOW_RISK',
     orgWide: false,
@@ -179,7 +179,9 @@ export const POLICY_RULES: readonly PolicyRuleSpec[] = [
       'search_glossary',
       'get_data_provenance',
       'get_run_status',
-      'build_report'
+      'build_report',
+      'list_data_sources',
+      'open_bi_report'
     ],
     decision: 'ALLOW',
     reasonCode: 'ALLOW_READ_LOW_RISK',

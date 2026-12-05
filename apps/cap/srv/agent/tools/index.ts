@@ -8,7 +8,9 @@
  *  - Dashboard: create_dashboard (P0), modify_dashboard (P1), save_dashboard (P1),
  *               reopen_dashboard (P1), refresh_dashboard (P1)
  *  - Platform:  get_metric_definition (P0), search_glossary (P0), get_data_provenance (P0),
- *               get_run_status (P1), build_report (P2), export_report (P2)
+ *               get_run_status (P1), build_report (P2), export_report (P2),
+ *               list_data_sources (P1), open_bi_report (P1)            [G2-14]
+ *  - Analytic (G2-14): get_variance_vs_plan (P1)
  *
  * Outward-facing tools such as `share_dashboard` remain intentionally UNREGISTERED
  * until G2-08 implements approval workflows.
@@ -37,6 +39,9 @@ import { createGetMetricDefinitionTool } from './platform/get-metric-definition.
 import { createSearchGlossaryTool } from './platform/search-glossary.ts';
 import { createGetDataProvenanceTool } from './platform/get-data-provenance.ts';
 import { createGetRunStatusTool } from './platform/get-run-status.ts';
+import { createListDataSourcesTool } from './platform/list-data-sources.ts';
+import { createOpenBiReportTool } from './platform/open-bi-report.ts';
+import { createGetVarianceVsPlanTool } from './analytic/get-variance-vs-plan.ts';
 import { createBuildReportTool } from './platform/build-report.ts';
 import { createExportReportTool } from './platform/export-report.ts';
 
@@ -63,6 +68,7 @@ export function createGovernedToolRegistry(opts: GovernedRegistryOptions = {}): 
   registry.register(createExplainVarianceTool(opts.source, gateOpts));
   registry.register(createAnalyzeTrendTool(opts.source, gateOpts));
   registry.register(createDetectAnomaliesTool(opts.source, gateOpts));
+  registry.register(createGetVarianceVsPlanTool(opts.source, gateOpts)); // G2-14
 
   // Dashboard (P0, P1 — share_dashboard & delete_dashboard gated behind G2-08 policy approvals)
   registry.register(createDashboardTool(opts.source));
@@ -80,6 +86,8 @@ export function createGovernedToolRegistry(opts: GovernedRegistryOptions = {}): 
   registry.register(createGetRunStatusTool());
   registry.register(createBuildReportTool(opts.source, tierOpt));
   registry.register(createExportReportTool());
+  registry.register(createListDataSourcesTool(tierOpt)); // G2-14
+  registry.register(createOpenBiReportTool()); // G2-14
 
   return registry;
 }
@@ -104,6 +112,9 @@ export {
   createGetDataProvenanceTool,
   createGetRunStatusTool,
   createBuildReportTool,
-  createExportReportTool
+  createExportReportTool,
+  createListDataSourcesTool,
+  createOpenBiReportTool,
+  createGetVarianceVsPlanTool
 };
 

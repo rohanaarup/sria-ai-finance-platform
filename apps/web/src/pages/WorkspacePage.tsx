@@ -8,6 +8,7 @@ import { ClarificationModal } from '../components/ai/ClarificationModal';
 import { UnderstoodCard } from '../components/ai/UnderstoodCard';
 import { DashboardToolbar, type VisibleSections } from '../components/dashboard/DashboardToolbar';
 import { DashboardRenderer } from '../components/dashboard/DashboardRenderer';
+import { DataAndBiPanel } from '../components/bi/DataAndBiPanel';
 import { FollowUpComposer } from '../components/dashboard/FollowUpComposer';
 import { DashboardSkeleton } from '../components/ui/Skeleton';
 import { Dialog } from '../components/ui/Dialog';
@@ -495,6 +496,8 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
               onExportCsv={onExportCsv}
               onExportJson={onExportJson}
             />
+
+            <DataAndBiPanel />
 
             {isLoading && currentStep ? (
               <DashboardSkeleton />
