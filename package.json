@@ -12,6 +12,8 @@
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present && npm run test:root",
+    "start": "node scripts/dev-all.mjs",
+    "dev:all": "node scripts/dev-all.mjs",
     "dev:web": "npm run dev --workspace=apps/web",
     "dev:cap": "npm run dev --workspace=apps/cap",
     "dev": "npm run dev --workspace=apps/cap",
