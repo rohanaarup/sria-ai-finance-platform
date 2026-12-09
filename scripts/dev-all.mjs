@@ -84,3 +84,4 @@ process.on('SIGTERM', shutdown);
 console.log('[SRIA] Launching CAP Backend (http://localhost:4004) + Vite UI (http://localhost:5173)...');
 launch('CAP 4004', ['run', 'dev', '--workspace=apps/cap']);
 launch('WEB 5173', ['run', 'dev', '--workspace=apps/web']);
+
