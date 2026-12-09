@@ -14,6 +14,7 @@ import {
 import type { SystemHealthStatus } from '../services/api-client';
 import { SriaBotAvatar } from '../components/brand/SriaBotAvatar';
 import { SriaHoloVideoStage } from '../components/brand/SriaHoloVideoStage';
+import { SriaScrollStory } from '../components/brand/SriaScrollStory';
 
 export interface HomeOverviewPageProps {
   systemStatus: SystemHealthStatus | null;
@@ -70,90 +71,86 @@ export const HomeOverviewPage: React.FC<HomeOverviewPageProps> = ({
 
   return (
     <div className="sria-home-page animate-fade-in" data-testid="sria-home-overview">
-      {/* Welcoming Animated 3D Holographic Bot Command Deck */}
-      <section className="sria-home-hero" aria-label="Welcome to AGENT SRIA">
-        <div className="sria-home-hero__left">
-          <div>
-            <div
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                padding: '3px 10px',
-                borderRadius: 999,
-                background: 'var(--accent-subtle)',
-                border: '1px solid var(--accent-border)',
-                color: 'var(--accent)',
-                fontSize: 11,
-                fontWeight: 750,
-                letterSpacing: '0.04em',
-                marginBottom: 10,
-              }}
-            >
+      {/* Bento hero: intro + live stats on the left, glass video frame on the right */}
+      <section className="sria-bento" aria-label="Welcome to AGENT SRIA">
+        <div className="sria-bento__main">
+          <div className="sria-bento__tile sria-bento__tile--intro">
+            <span className="sria-eyebrow">
               <Sparkles size={12} />
               <span>GOVERNED SAP FINANCE PLATFORM</span>
-            </div>
-            <h1 style={{ margin: 0, fontSize: 28, fontWeight: 800, letterSpacing: '-0.025em', color: 'var(--text-primary)' }}>
-              Welcome to Sria Analytics &amp; AGENT SRIA
-            </h1>
-            <p style={{ margin: '9px 0 0 0', fontSize: 14, color: 'var(--text-secondary)', maxWidth: '58ch', lineHeight: 1.55 }}>
-              Converse live with our futuristic{' '}
-              <strong style={{ color: 'var(--text-primary)' }}>AGENT SRIA Bot</strong> for ad-hoc investigations,
-              variance explanations &amp; approvals — or launch standardized KPI reports in{' '}
-              <strong style={{ color: 'var(--text-primary)' }}>Template Studio</strong>.
+            </span>
+            <h1 className="sria-bento__title">Welcome to Sria Analytics &amp; AGENT SRIA</h1>
+            <p className="sria-bento__lede">
+              Converse live with our futuristic <strong>AGENT SRIA Bot</strong> for ad-hoc investigations, variance
+              explanations &amp; approvals — or launch standardized KPI reports in <strong>Template Studio</strong>.
             </p>
+
+            <div className="sria-home-hero__actions">
+              <button
+                type="button"
+                data-testid="home-open-agent-btn"
+                onClick={onOpenAgentBot}
+                className="sria-btn-hero-primary"
+              >
+                <Bot size={16} />
+                <span>Start Chat with AGENT SRIA Bot</span>
+                <ArrowRight size={15} />
+              </button>
+
+              <button
+                type="button"
+                data-testid="home-open-studio-btn"
+                onClick={onOpenTemplateStudio}
+                className="sria-btn-hero-secondary"
+              >
+                <LayoutGrid size={15} />
+                <span>Browse Template Studio</span>
+              </button>
+            </div>
           </div>
 
-          <div className="sria-home-hero__actions">
-            <button
-              type="button"
-              data-testid="home-open-agent-btn"
-              onClick={onOpenAgentBot}
-              className="sria-btn-hero-primary"
-            >
-              <Bot size={16} />
-              <span>Start Chat with AGENT SRIA Bot</span>
-              <ArrowRight size={15} />
-            </button>
-
-            <button
-              type="button"
-              data-testid="home-open-studio-btn"
-              onClick={onOpenTemplateStudio}
-              className="sria-btn-hero-secondary"
-            >
-              <LayoutGrid size={15} />
-              <span>Browse Template Studio</span>
-            </button>
-
-            <span
+          <div className="sria-bento__stats">
+            <div
               role="status"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                fontSize: 12,
-                color: backendUp ? 'var(--positive)' : 'var(--warning)',
-                fontWeight: 650,
-                padding: '6px 10px',
-                borderRadius: 8,
-                background: backendUp ? 'var(--positive-subtle)' : 'var(--warning-subtle)',
-                border: `1px solid ${backendUp ? 'var(--positive-border)' : 'var(--warning-border)'}`,
-              }}
+              className={`sria-stat sria-stat--static ${backendUp ? 'sria-stat--ok' : 'sria-stat--warn'}`}
+              title="SAP CAP runtime · deterministic math verified"
+              aria-label={
+                backendUp ? 'SAP CAP Runtime Online · Deterministic Math Verified' : 'Connecting to SAP CAP Runtime'
+              }
             >
-              <CheckCircle2 size={14} />
-              <span>
-                {backendUp ? 'SAP CAP Runtime Online · Deterministic Math Verified' : 'Connecting to SAP CAP Runtime'}
+              <span className="sria-stat__label">SAP CAP runtime</span>
+              <span className="sria-stat__value sria-stat__value--status">
+                <CheckCircle2 size={16} aria-hidden="true" />
+                {backendUp ? 'Online' : 'Connecting'}
               </span>
-            </span>
+            </div>
+
+            <button type="button" className="sria-stat" onClick={onOpenAgentBot}>
+              <span className="sria-stat__label">Tracked runs</span>
+              <span className="sria-stat__value">{recentRunCount}</span>
+            </button>
+
+            <button type="button" className="sria-stat" onClick={onOpenDashboards}>
+              <span className="sria-stat__label">Saved dashboards</span>
+              <span className="sria-stat__value">{savedDashboardCount}</span>
+            </button>
+
+            <button
+              type="button"
+              className={`sria-stat ${pendingApprovalCount > 0 ? 'sria-stat--attention' : ''}`}
+              onClick={onOpenApprovals}
+            >
+              <span className="sria-stat__label">Pending approvals</span>
+              <span className="sria-stat__value">{pendingApprovalCount}</span>
+            </button>
           </div>
         </div>
 
         {/* Interactive 3D Holographic AGENT SRIA Showcase */}
         <div
+          className="sria-bento__media"
           onMouseEnter={() => setBotEngaged(true)}
           onMouseLeave={() => setBotEngaged(false)}
-          style={{ display: 'flex', alignItems: 'center' }}
         >
           <SriaHoloVideoStage
             mood={botEngaged ? 'acting' : 'idle'}
@@ -162,44 +159,18 @@ export const HomeOverviewPage: React.FC<HomeOverviewPageProps> = ({
         </div>
       </section>
 
-      {/* 3-Step Visual Guide Bar */}
-      <aside className="sria-home-steps-bar" aria-label="How SRIA works">
-        <div className="sria-home-steps-bar__item">
-          <span className="sria-step-num">1</span>
-          <div>
-            <strong>Ask or Pick a Scope</strong>
-            <span>Type a finance question in AGENT SRIA Bot or choose a template in Studio.</span>
-          </div>
-        </div>
-        <div className="sria-home-steps-bar__item">
-          <span className="sria-step-num">2</span>
-          <div>
-            <strong>Inspect &amp; Approve Plan</strong>
-            <span>SRIA validates entities against SAP catalog &amp; enforces policy gates.</span>
-          </div>
-        </div>
-        <div className="sria-home-steps-bar__item">
-          <span className="sria-step-num">3</span>
-          <div>
-            <strong>Verify Evidence</strong>
-            <span>Every figure links directly to deterministic CAP query digests.</span>
-          </div>
-        </div>
-      </aside>
+      {/* Scroll-scrubbed 3-step story (replaces the static step bar) */}
+      <SriaScrollStory />
 
       {/* Clear Module Cards — Zero Ambiguity Between Modules */}
       <section aria-label="Workspace modules">
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
-          <h2 style={{ margin: 0, fontSize: 16, fontWeight: 750, color: 'var(--text-primary)' }}>
-            Explore Modules
-          </h2>
-          <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-            Every module runs on governed SAP CAP semantics and audit logging.
-          </span>
+        <div className="sria-section-head">
+          <h2>Explore Modules</h2>
+          <span>Every module runs on governed SAP CAP semantics and audit logging.</span>
         </div>
 
         <div className="sria-module-grid">
-          <article className="sria-module-card sria-module-card--featured">
+          <article className="sria-module-card sria-module-card--featured sria-module-card--wide">
             <div className="sria-module-card__head">
               <SriaBotAvatar mood="idle" size="sm" />
               <span className="sria-module-pill">Recommended · Conversational AI</span>
@@ -220,7 +191,7 @@ export const HomeOverviewPage: React.FC<HomeOverviewPageProps> = ({
             </div>
           </article>
 
-          <article className="sria-module-card">
+          <article className="sria-module-card sria-module-card--narrow">
             <div className="sria-module-card__head">
               <SriaBotAvatar mood="verified" size="sm" />
               <span className="sria-module-pill sria-module-pill--neutral">Guided Builder · Powered by SRIA Bot</span>
@@ -241,7 +212,7 @@ export const HomeOverviewPage: React.FC<HomeOverviewPageProps> = ({
             </div>
           </article>
 
-          <article className="sria-module-card">
+          <article className="sria-module-card sria-module-card--narrow">
             <div className="sria-module-card__head">
               <span className="sria-module-icon">
                 <BarChart2 size={17} />
@@ -265,7 +236,7 @@ export const HomeOverviewPage: React.FC<HomeOverviewPageProps> = ({
             </div>
           </article>
 
-          <article className="sria-module-card">
+          <article className="sria-module-card sria-module-card--wide">
             <div className="sria-module-card__head">
               <span className="sria-module-icon">
                 <ShieldCheck size={17} />
@@ -293,11 +264,9 @@ export const HomeOverviewPage: React.FC<HomeOverviewPageProps> = ({
 
       {/* Instant 1-Click Examples into Agent Bot */}
       <section aria-label="Quick start financial questions" className="sria-home-examples">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 10 }}>
+        <div className="sria-section-head sria-section-head--inline">
           <TrendingUp size={15} style={{ color: 'var(--accent)' }} />
-          <h2 style={{ margin: 0, fontSize: 14.5, fontWeight: 750, color: 'var(--text-primary)' }}>
-            Or Jump Directly Into an Example with AGENT SRIA Bot
-          </h2>
+          <h2>Or Jump Directly Into an Example with AGENT SRIA Bot</h2>
         </div>
 
         <div className="sria-home-examples__grid">
