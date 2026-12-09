@@ -65,3 +65,4 @@ Implemented production-grade observability, enforced cost guardrails, operationa
 3. **Updated Threat Model Sign-Off (Human Step):** Security Lead review and sign-off on [SECURITY-EVALUATION.md](../../security/SECURITY-EVALUATION.md) and `ADR-020`.
 4. **Evaluation Scope Limitation:** SAP S/4HANA HTTP 429/503 recovery tests and load/security HTTP suites ran locally against simulated S/4HANA transports and SQLite + CAP mock authentication (`apps/cap/.cdsrc.json`); live SAP BTP XSUAA JWT validation and live S/4HANA tenant load require pilot environment credentials in `G2-11`.
 5. **Instant Rollback Switches:** Set `TELEMETRY_ENABLED=off` to bypass external telemetry sinks cleanly, or `EVAL_GATE_MODE=report_only` for non-blocking audit reporting in emergency hotfixes.
+

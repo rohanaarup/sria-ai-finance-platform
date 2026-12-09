@@ -1,0 +1,52 @@
+Run these commands from the repository root (c:\Users\darla\OneDrive\Desktop\SAP,AI project):
+
+1. First-Time / Clean Setup
+powershell
+npm install
+npm run build --workspace=packages/contracts
+
+(Optional if resetting the local SQLite database cleanly:)
+
+powershell
+npm run deploy --workspace=apps/cap
+
+
+
+2. Run the Application (Two Terminals)
+
+Terminal 1 — SAP CAP Backend (http://localhost:4004)
+
+powershell
+npm run dev:cap
+
+(Runs cds serve --with-mocks from @sria/cap. Wait until you see server listening on { url: 'http://localhost:4004' }.)
+
+Terminal 2 — React + Vite Frontend (http://localhost:5173)
+
+powershell
+npm run dev:web
+
+(Defaults to local dev user manager. To log in as TenantAdmin and view the Quality & Telemetry Admin page, set $env:VITE_DEV_USER="admin" first in Terminal 2:)
+
+powershell
+$env:VITE_DEV_USER="admin"
+npm run dev:web
+
+Then open http://localhost:5173 in your browser.
+
+
+
+
+
+3. Build, Typecheck, Tests & Security Scan (Optional)
+powershell
+npm run build
+npm run typecheck
+npm run test
+node scripts/security-sbom.mjs --audit
+
+(Run individual suites cleanly with:)
+
+npm run test --workspace=apps/cap
+npm run test --workspace=apps/web
+npm run test:root

@@ -1,0 +1,2384 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Frontend Mastery — Complete Systems, Frameworks &amp; Architecture Field Guide</title>
+  <style>
+    /* =====================================================================
+       HARD SUNFLOWER & CREAM DESIGN SYSTEM (LIGHT + DARK MODE)
+       Self-contained, offline-ready, crisp contrast & editorial hierarchy
+       ===================================================================== */
+    :root {
+      /* Light Mode: Hard Sunflower + Warm Cream */
+      --bg-page: #FFFDF5;
+      --bg-surface: #FEF7E0;
+      --bg-elevated: #FFFFFF;
+      --bg-inset: #F9EDC8;
+      --bg-code: #1E1910;
+      --bg-code-header: #2B2315;
+
+      --text-primary: #1B1508;
+      --text-secondary: #4D3F1F;
+      --text-muted: #76643C;
+      --text-on-sunflower: #171103;
+      --text-code: #FDF6E3;
+
+      --sunflower: #F59E0B;
+      --sunflower-bright: #FACC15;
+      --sunflower-hard: #EAB308;
+      --sunflower-deep: #B45309;
+      --sunflower-glow: rgba(245, 158, 11, 0.28);
+
+      --border-hard: #1B1508;
+      --border-soft: #E5D19B;
+      --border-accent: #D97706;
+
+      --accent-teal: #0F766E;
+      --accent-teal-bg: #CCFBF1;
+      --accent-crimson: #B91C1C;
+      --accent-crimson-bg: #FEE2E2;
+      --accent-indigo: #4338CA;
+      --accent-indigo-bg: #E0E7FF;
+      --accent-green: #15803D;
+      --accent-green-bg: #DCFCE7;
+
+      --shadow-hard: 4px 4px 0px #1B1508;
+      --shadow-hard-sm: 2px 2px 0px #1B1508;
+      --shadow-soft: 0 10px 28px rgba(180, 83, 9, 0.08);
+
+      --svg-bg: #FFF9E6;
+      --svg-grid: rgba(180, 83, 9, 0.11);
+      --svg-node-fill: #FFFFFF;
+      --svg-node-alt: #FEF3C7;
+      --svg-edge: #92400E;
+
+      --font-sans: 'Inter', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+      --font-display: 'Georgia', 'Cambria', 'Times New Roman', serif;
+      --font-mono: 'JetBrains Mono', 'Cascadia Code', 'Fira Code', Consolas, monospace;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --sidebar-w: 292px;
+      --topbar-h: 64px;
+    }
+
+    html[data-theme="dark"] {
+      /* Dark Mode: Deep Espresso Obsidian + Luminous Hard Sunflower */
+      --bg-page: #110E08;
+      --bg-surface: #1A150D;
+      --bg-elevated: #221C11;
+      --bg-inset: #2B2314;
+      --bg-code: #0B0905;
+      --bg-code-header: #18130B;
+
+      --text-primary: #FFF8E6;
+      --text-secondary: #E2D2AC;
+      --text-muted: #A9976E;
+      --text-on-sunflower: #140F03;
+      --text-code: #FEF3C7;
+
+      --sunflower: #FBBF24;
+      --sunflower-bright: #FDE047;
+      --sunflower-hard: #F59E0B;
+      --sunflower-deep: #FCD34D;
+      --sunflower-glow: rgba(251, 191, 36, 0.22);
+
+      --border-hard: #FBBF24;
+      --border-soft: #3F331C;
+      --border-accent: #F59E0B;
+
+      --accent-teal: #2DD4BF;
+      --accent-teal-bg: rgba(20, 184, 166, 0.15);
+      --accent-crimson: #F87171;
+      --accent-crimson-bg: rgba(239, 68, 68, 0.15);
+      --accent-indigo: #A5B4FC;
+      --accent-indigo-bg: rgba(99, 102, 241, 0.18);
+      --accent-green: #4ADE80;
+      --accent-green-bg: rgba(34, 197, 94, 0.15);
+
+      --shadow-hard: 4px 4px 0px #F59E0B;
+      --shadow-hard-sm: 2px 2px 0px #F59E0B;
+      --shadow-soft: 0 12px 32px rgba(0, 0, 0, 0.5);
+
+      --svg-bg: #151109;
+      --svg-grid: rgba(251, 191, 36, 0.08);
+      --svg-node-fill: #241D11;
+      --svg-node-alt: #332712;
+      --svg-edge: #D97706;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background-color: var(--bg-page);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      line-height: 1.65;
+      font-size: 16px;
+      transition: background-color 0.25s ease, color 0.25s ease;
+    }
+
+    /* Reading Progress Bar */
+    #reading-progress {
+      position: fixed;
+      top: 0;
+      left: 0;
+      height: 4px;
+      width: 0%;
+      background: linear-gradient(90deg, var(--sunflower), var(--sunflower-bright));
+      z-index: 1200;
+      transition: width 0.08s linear;
+    }
+
+    /* Top Navigation Bar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 1000;
+      height: var(--topbar-h);
+      background: var(--bg-surface);
+      border-bottom: 2px solid var(--border-hard);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+      gap: 12px;
+      backdrop-filter: blur(8px);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      font-size: 1.05rem;
+      min-width: 0;
+    }
+
+    .brand-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: var(--sunflower-bright);
+      color: var(--text-on-sunflower);
+      border: 2px solid var(--border-hard);
+      box-shadow: var(--shadow-hard-sm);
+      font-weight: 900;
+      flex-shrink: 0;
+    }
+
+    .brand-sub {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      display: block;
+    }
+
+    .topbar-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .search-box {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .search-box input {
+      width: 220px;
+      padding: 7px 12px 7px 32px;
+      border-radius: 9px;
+      border: 2px solid var(--border-soft);
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      font-size: 0.85rem;
+      font-family: inherit;
+      outline: none;
+      transition: border-color 0.2s, width 0.2s;
+    }
+
+    .search-box input:focus {
+      border-color: var(--sunflower);
+      width: 270px;
+    }
+
+    .search-icon {
+      position: absolute;
+      left: 10px;
+      color: var(--text-muted);
+      font-size: 0.85rem;
+      pointer-events: none;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 13px;
+      border-radius: 9px;
+      border: 2px solid var(--border-hard);
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      font-weight: 700;
+      font-size: 0.82rem;
+      cursor: pointer;
+      box-shadow: var(--shadow-hard-sm);
+      transition: transform 0.12s ease, background-color 0.15s ease;
+      font-family: inherit;
+      white-space: nowrap;
+    }
+
+    .btn:hover { transform: translate(-1px, -1px); }
+    .btn:active { transform: translate(1px, 1px); box-shadow: none; }
+
+    .btn-sunflower {
+      background: var(--sunflower-bright);
+      color: var(--text-on-sunflower);
+    }
+
+    .menu-toggle {
+      display: none;
+    }
+
+    /* Layout Shell */
+    .layout {
+      display: grid;
+      grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+      max-width: 1520px;
+      margin: 0 auto;
+      min-height: calc(100vh - var(--topbar-h));
+    }
+
+    /* Sidebar TOC */
+    .sidebar {
+      position: sticky;
+      top: var(--topbar-h);
+      height: calc(100vh - var(--topbar-h));
+      overflow-y: auto;
+      padding: 20px 16px 40px;
+      background: var(--bg-surface);
+      border-right: 2px solid var(--border-soft);
+    }
+
+    .sidebar-title {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--text-muted);
+      font-weight: 800;
+      margin: 14px 8px 8px;
+    }
+
+    .toc-group {
+      margin-bottom: 14px;
+    }
+
+    .toc-domain {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 10px;
+      border-radius: 9px;
+      font-weight: 800;
+      font-size: 0.86rem;
+      color: var(--text-primary);
+      text-decoration: none;
+      background: var(--bg-inset);
+      border: 1.5px solid var(--border-soft);
+      margin-bottom: 6px;
+    }
+
+    .toc-domain:hover {
+      border-color: var(--sunflower);
+      background: var(--sunflower-glow);
+    }
+
+    .toc-link {
+      display: block;
+      padding: 5px 10px 5px 16px;
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+      text-decoration: none;
+      border-left: 2px solid transparent;
+      border-radius: 0 6px 6px 0;
+      margin: 2px 0;
+      transition: all 0.15s;
+    }
+
+    .toc-link:hover, .toc-link.active {
+      color: var(--text-primary);
+      border-left-color: var(--sunflower);
+      background: var(--sunflower-glow);
+      font-weight: 600;
+    }
+
+    /* Main Content */
+    .main {
+      padding: 32px 42px 80px;
+      max-width: 1080px;
+      width: 100%;
+    }
+
+    /* Hero Banner */
+    .hero {
+      background: linear-gradient(135deg, var(--sunflower-bright) 0%, var(--sunflower) 100%);
+      color: var(--text-on-sunflower);
+      border: 2.5px solid var(--border-hard);
+      border-radius: var(--radius-lg);
+      padding: 34px 36px;
+      box-shadow: var(--shadow-hard);
+      margin-bottom: 34px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .hero-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: #171103;
+      color: #FDE047;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      margin-bottom: 14px;
+    }
+
+    .hero h1 {
+      font-family: var(--font-display);
+      font-size: clamp(1.9rem, 3.3vw, 2.75rem);
+      line-height: 1.12;
+      margin: 0 0 12px;
+      font-weight: 900;
+      letter-spacing: -0.02em;
+    }
+
+    .hero p {
+      font-size: 1.03rem;
+      max-width: 780px;
+      margin: 0 0 20px;
+      font-weight: 500;
+      opacity: 0.94;
+    }
+
+    .hero-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .hero-tag {
+      background: rgba(255, 253, 245, 0.88);
+      color: #171103;
+      border: 1.5px solid #171103;
+      padding: 4px 11px;
+      border-radius: 8px;
+      font-size: 0.78rem;
+      font-weight: 700;
+    }
+
+    /* Priority Badges */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 0.7rem;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      border: 1.5px solid currentColor;
+      vertical-align: middle;
+    }
+    .badge-vimp { background: var(--accent-crimson-bg); color: var(--accent-crimson); }
+    .badge-imp { background: var(--sunflower-bright); color: #171103; border-color: #171103; }
+    .badge-yw { background: var(--accent-teal-bg); color: var(--accent-teal); }
+
+    /* Domain Headers */
+    .domain-section {
+      margin-top: 52px;
+      scroll-margin-top: 84px;
+    }
+
+    .domain-banner {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      background: var(--bg-surface);
+      border: 2.5px solid var(--border-hard);
+      border-left: 10px solid var(--sunflower);
+      border-radius: var(--radius-lg);
+      padding: 22px 26px;
+      box-shadow: var(--shadow-hard);
+      margin-bottom: 26px;
+    }
+
+    .domain-label {
+      font-size: 0.76rem;
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--sunflower-deep);
+      margin-bottom: 4px;
+    }
+
+    .domain-banner h2 {
+      margin: 0 0 6px;
+      font-family: var(--font-display);
+      font-size: 1.7rem;
+      line-height: 1.2;
+    }
+
+    .domain-banner p {
+      margin: 0;
+      color: var(--text-secondary);
+      font-size: 0.95rem;
+    }
+
+    /* Subsections */
+    .section-card {
+      background: var(--bg-elevated);
+      border: 2px solid var(--border-soft);
+      border-radius: var(--radius-lg);
+      padding: 26px 28px;
+      margin-bottom: 26px;
+      box-shadow: var(--shadow-soft);
+      scroll-margin-top: 84px;
+    }
+
+    .section-card h3 {
+      margin-top: 0;
+      font-size: 1.32rem;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      border-bottom: 2px dashed var(--border-soft);
+      padding-bottom: 12px;
+      margin-bottom: 18px;
+    }
+
+    .section-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--sunflower-bright);
+      color: #171103;
+      border: 1.5px solid var(--border-hard);
+      border-radius: 8px;
+      padding: 2px 9px;
+      font-size: 0.78rem;
+      font-weight: 900;
+    }
+
+    h4 {
+      margin: 22px 0 10px;
+      font-size: 1.06rem;
+      color: var(--sunflower-deep);
+      font-weight: 800;
+    }
+
+    p { margin: 0 0 12px; }
+    ul, ol { margin: 8px 0 16px; padding-left: 22px; }
+    li { margin-bottom: 6px; }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.86em;
+      background: var(--bg-inset);
+      color: var(--text-primary);
+      padding: 2px 6px;
+      border-radius: 5px;
+      border: 1px solid var(--border-soft);
+    }
+
+    /* Callout Boxes */
+    .callout {
+      border-radius: var(--radius-md);
+      padding: 15px 18px;
+      margin: 16px 0;
+      border: 2px solid var(--border-soft);
+      border-left-width: 6px;
+      background: var(--bg-surface);
+    }
+    .callout-sun { border-left-color: var(--sunflower); }
+    .callout-teal { border-left-color: var(--accent-teal); background: var(--accent-teal-bg); }
+    .callout-warn { border-left-color: var(--accent-crimson); background: var(--accent-crimson-bg); }
+    .callout-title {
+      font-weight: 800;
+      font-size: 0.88rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Code Blocks */
+    .code-wrap {
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      border: 2px solid var(--border-hard);
+      margin: 16px 0;
+      background: var(--bg-code);
+    }
+
+    .code-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 14px;
+      background: var(--bg-code-header);
+      color: #FDE047;
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      font-weight: 700;
+      border-bottom: 1px solid rgba(251, 191, 36, 0.2);
+    }
+
+    .copy-btn {
+      background: rgba(251, 191, 36, 0.15);
+      color: #FDE047;
+      border: 1px solid rgba(251, 191, 36, 0.45);
+      border-radius: 6px;
+      padding: 3px 9px;
+      font-size: 0.72rem;
+      cursor: pointer;
+      font-family: var(--font-sans);
+      font-weight: 700;
+    }
+    .copy-btn:hover { background: rgba(251, 191, 36, 0.3); }
+
+    pre {
+      margin: 0;
+      padding: 16px;
+      overflow-x: auto;
+      color: var(--text-code);
+      font-family: var(--font-mono);
+      font-size: 0.83rem;
+      line-height: 1.55;
+    }
+
+    /* Grid & Cards */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 16px;
+      margin: 16px 0;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+      margin: 16px 0;
+    }
+
+    .mini-card {
+      background: var(--bg-surface);
+      border: 2px solid var(--border-soft);
+      border-radius: var(--radius-md);
+      padding: 16px;
+      transition: border-color 0.2s, transform 0.15s;
+    }
+    .mini-card:hover {
+      border-color: var(--sunflower);
+      transform: translateY(-2px);
+    }
+    .mini-card h5 {
+      margin: 0 0 8px;
+      font-size: 0.98rem;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    /* Tables */
+    .table-wrap {
+      overflow-x: auto;
+      margin: 16px 0;
+      border: 2px solid var(--border-hard);
+      border-radius: var(--radius-md);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+      background: var(--bg-elevated);
+    }
+
+    th {
+      background: var(--sunflower-bright);
+      color: #171103;
+      text-align: left;
+      padding: 11px 14px;
+      font-weight: 800;
+      border-bottom: 2px solid var(--border-hard);
+    }
+
+    td {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border-soft);
+      vertical-align: top;
+    }
+
+    tr:last-child td { border-bottom: none; }
+    tr:nth-child(even) td { background: var(--bg-surface); }
+
+    /* Interactive Tabs */
+    .tabs {
+      margin: 18px 0;
+      border: 2px solid var(--border-hard);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      background: var(--bg-surface);
+    }
+
+    .tab-bar {
+      display: flex;
+      flex-wrap: wrap;
+      background: var(--bg-inset);
+      border-bottom: 2px solid var(--border-hard);
+    }
+
+    .tab-btn {
+      padding: 10px 16px;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-weight: 700;
+      font-size: 0.84rem;
+      cursor: pointer;
+      border-right: 1px solid var(--border-soft);
+      font-family: inherit;
+    }
+
+    .tab-btn.active {
+      background: var(--sunflower-bright);
+      color: #171103;
+    }
+
+    .tab-panel {
+      display: none;
+      padding: 18px;
+      background: var(--bg-elevated);
+    }
+
+    .tab-panel.active { display: block; }
+
+    /* =====================================================================
+       ANIMATED ARCHITECTURE DIAGRAM ENGINE
+       ===================================================================== */
+    .diagram-box {
+      border: 2.5px solid var(--border-hard);
+      border-radius: var(--radius-lg);
+      background: var(--svg-bg);
+      box-shadow: var(--shadow-hard);
+      margin: 20px 0 26px;
+      overflow: hidden;
+    }
+
+    .diagram-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 10px 16px;
+      background: var(--bg-inset);
+      border-bottom: 2px solid var(--border-hard);
+    }
+
+    .diagram-title {
+      font-weight: 800;
+      font-size: 0.88rem;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .diagram-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .diag-btn {
+      padding: 4px 10px;
+      border-radius: 7px;
+      border: 1.5px solid var(--border-hard);
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      font-size: 0.76rem;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .diag-btn.active {
+      background: var(--sunflower-bright);
+      color: #171103;
+    }
+
+    .diagram-canvas-wrap {
+      position: relative;
+      overflow-x: auto;
+      background-image: radial-gradient(var(--svg-grid) 1.5px, transparent 1.5px);
+      background-size: 18px 18px;
+      padding: 12px;
+    }
+
+    .arch-svg {
+      width: 100%;
+      min-width: 780px;
+      height: auto;
+      display: block;
+    }
+
+    /* Animated flow lines */
+    .edge-base {
+      fill: none;
+      stroke: var(--svg-edge);
+      stroke-width: 2.4;
+      opacity: 0.45;
+    }
+
+    .edge-flow {
+      fill: none;
+      stroke: var(--sunflower);
+      stroke-width: 3;
+      stroke-dasharray: 10 10;
+      animation: flowDash 1.2s linear infinite;
+    }
+
+    .edge-flow-reverse {
+      fill: none;
+      stroke: var(--accent-teal);
+      stroke-width: 2.8;
+      stroke-dasharray: 8 10;
+      animation: flowDashRev 1.4s linear infinite;
+    }
+
+    .edge-flow-purple {
+      fill: none;
+      stroke: #8B5CF6;
+      stroke-width: 2.8;
+      stroke-dasharray: 6 8;
+      animation: flowDash 1.0s linear infinite;
+    }
+
+    .paused .edge-flow,
+    .paused .edge-flow-reverse,
+    .paused .edge-flow-purple,
+    .paused .pulse-ring {
+      animation-play-state: paused !important;
+    }
+
+    @keyframes flowDash {
+      to { stroke-dashoffset: -40; }
+    }
+
+    @keyframes flowDashRev {
+      to { stroke-dashoffset: 36; }
+    }
+
+    @keyframes pulseRing {
+      0% { transform: scale(0.95); opacity: 0.85; }
+      70% { transform: scale(1.35); opacity: 0; }
+      100% { transform: scale(1.35); opacity: 0; }
+    }
+
+    .pulse-ring {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: pulseRing 2.1s ease-out infinite;
+    }
+
+    .node-group {
+      cursor: pointer;
+      transition: opacity 0.2s;
+    }
+    .node-group:hover .node-rect {
+      stroke: var(--sunflower-bright);
+      stroke-width: 3;
+    }
+    .node-group.dimmed { opacity: 0.28; }
+    .node-group.highlighted .node-rect {
+      stroke: var(--sunflower-bright);
+      stroke-width: 3.5;
+      filter: drop-shadow(0 0 8px rgba(250, 204, 21, 0.7));
+    }
+
+    .node-rect {
+      fill: var(--svg-node-fill);
+      stroke: var(--border-hard);
+      stroke-width: 2;
+      rx: 10;
+      ry: 10;
+    }
+    .node-rect-accent {
+      fill: var(--sunflower-bright);
+      stroke: #171103;
+      stroke-width: 2.2;
+      rx: 10;
+      ry: 10;
+    }
+    .node-rect-alt {
+      fill: var(--svg-node-alt);
+      stroke: var(--border-hard);
+      stroke-width: 2;
+      rx: 10;
+      ry: 10;
+    }
+
+    .node-title {
+      font-family: var(--font-sans);
+      font-size: 11.5px;
+      font-weight: 800;
+      fill: var(--text-primary);
+    }
+    .node-title-dark {
+      font-family: var(--font-sans);
+      font-size: 11.5px;
+      font-weight: 900;
+      fill: #171103;
+    }
+    .node-sub {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      fill: var(--text-muted);
+    }
+    .node-sub-dark {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      fill: #3B2D0B;
+      font-weight: 700;
+    }
+    .edge-label {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      font-weight: 700;
+      fill: var(--sunflower-deep);
+    }
+
+    .diagram-inspector {
+      padding: 12px 16px;
+      border-top: 2px dashed var(--border-soft);
+      background: var(--bg-surface);
+      font-size: 0.87rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    /* Interactive Checklist */
+    .checklist-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 12px 14px;
+      border: 2px solid var(--border-soft);
+      border-radius: 10px;
+      background: var(--bg-surface);
+      margin-bottom: 10px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .checklist-item:hover { border-color: var(--sunflower); }
+    .checklist-item input {
+      margin-top: 3px;
+      width: 18px;
+      height: 18px;
+      accent-color: var(--sunflower);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .checklist-item.checked {
+      opacity: 0.72;
+      background: var(--bg-inset);
+    }
+    .checklist-item.checked strong { text-decoration: line-through; }
+
+    /* Search Highlight */
+    .search-hidden { display: none !important; }
+
+    /* Footer */
+    .footer {
+      margin-top: 60px;
+      padding: 24px;
+      border-top: 2px solid var(--border-hard);
+      background: var(--bg-surface);
+      border-radius: var(--radius-md);
+      text-align: center;
+      font-size: 0.86rem;
+      color: var(--text-muted);
+    }
+
+    /* Responsive */
+    @media (max-width: 980px) {
+      .layout { grid-template-columns: 1fr; }
+      .sidebar {
+        position: fixed;
+        left: -320px;
+        top: var(--topbar-h);
+        width: 290px;
+        z-index: 1050;
+        transition: left 0.22s ease;
+        box-shadow: var(--shadow-soft);
+      }
+      .sidebar.open { left: 0; }
+      .menu-toggle { display: inline-flex; }
+      .main { padding: 22px 18px 60px; }
+      .search-box input { width: 140px; }
+      .search-box input:focus { width: 180px; }
+    }
+
+    @media print {
+      .topbar, .sidebar, .diagram-toolbar, .copy-btn { display: none !important; }
+      .layout { display: block; }
+      .main { padding: 0; max-width: 100%; }
+      .section-card, .domain-banner { break-inside: avoid; box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="reading-progress"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <button class="btn menu-toggle" id="menuToggle" aria-label="Toggle Menu">&#9776;</button>
+      <div class="brand-badge">FE</div>
+      <div>
+        <div>Frontend Mastery Field Guide</div>
+        <span class="brand-sub">Architecture &bull; Frameworks &bull; Backend Wiring &bull; AI-Era Reality</span>
+      </div>
+    </div>
+
+    <div class="topbar-controls">
+      <div class="search-box">
+        <span class="search-icon">&#128269;</span>
+        <input type="text" id="searchInput" placeholder="Filter notes (DNS, RSC, CORS...)" />
+      </div>
+      <button class="btn" id="themeToggle" title="Toggle Dark / Light Mode">&#127769; Dark Mode</button>
+      <button class="btn btn-sunflower" id="downloadBtn" title="Download standalone HTML">&#11015; Save .HTML</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-title">Study Map</div>
+
+      <div class="toc-group">
+        <a href="#domain-1" class="toc-domain"><span>Domain 1: System Design</span><span class="badge badge-vimp">V.IMP</span></a>
+        <a href="#d1-s1" class="toc-link">1.1 "youtube.com" to Pixels (DNS &rarr; GPU)</a>
+        <a href="#d1-s2" class="toc-link">1.2 Backend &harr; Frontend Protocols</a>
+        <a href="#d1-s3" class="toc-link">1.3 [Y.W] 4-Layer Cache &amp; Security</a>
+      </div>
+
+      <div class="toc-group">
+        <a href="#domain-2" class="toc-domain"><span>Domain 2: Frameworks</span><span class="badge badge-imp">IMP</span></a>
+        <a href="#d2-s1" class="toc-link">2.1 React.js Deep Dive</a>
+        <a href="#d2-s2" class="toc-link">2.2 Next.js App Router &amp; RSC</a>
+        <a href="#d2-s3" class="toc-link">2.3 React vs Next: When to Use</a>
+        <a href="#d2-s4" class="toc-link">2.4 Angular, Vue, Svelte, HTMX</a>
+        <a href="#d2-s5" class="toc-link">2.5 Flutter, SAPUI5 &amp; Non-Web</a>
+      </div>
+
+      <div class="toc-group">
+        <a href="#domain-3" class="toc-domain"><span>Domain 3: Connections</span><span class="badge badge-imp">IMP</span></a>
+        <a href="#d3-s1" class="toc-link">3.1 The 7-Piece Wiring Flow</a>
+        <a href="#d3-s2" class="toc-link">3.2 Codebase X-Ray: Key Files</a>
+        <a href="#d3-s3" class="toc-link">3.3 The Endpoints Doubt Solved</a>
+      </div>
+
+      <div class="toc-group">
+        <a href="#domain-4" class="toc-domain"><span>Domain 4: AI-Era Reality</span><span class="badge badge-yw">Y.W</span></a>
+        <a href="#d4-s1" class="toc-link">4.1 Claude Code &amp; Job Market Truth</a>
+        <a href="#d4-s2" class="toc-link">4.2 Full-Stack Survival Playbook</a>
+        <a href="#d4-s3" class="toc-link">4.3 10-Point Codebase Checklist</a>
+      </div>
+    </aside>
+
+    <main class="main">
+      <!-- HERO -->
+      <section class="hero">
+        <div class="hero-kicker">&#9728; Complete Guided Notes &bull; Hard Sunflower &amp; Cream Edition</div>
+        <h1>Frontend Mastery: From DNS Packets to React Server Components &amp; Backend Wiring</h1>
+        <p>
+          Whether the backend is <strong>Django</strong>, <strong>Node.js (MERN)</strong>, <strong>Spring Boot</strong>, or <strong>SAP CAP</strong>, the frontend is the <em>living boundary</em> where networking, security, state, caching, and human interaction collide. Master how every piece connects so you can read, architect, debug, and lead any full-stack codebase.
+        </p>
+        <div class="hero-tags">
+          <span class="hero-tag">&#9889; Interactive Animated Architecture Diagrams</span>
+          <span class="hero-tag">&#9883; React &amp; Next.js Resume Mastery</span>
+          <span class="hero-tag">&#128268; API / Auth / CORS / Endpoint Clarity</span>
+          <span class="hero-tag">&#129302; AI-Era Full-Stack Playbook</span>
+        </div>
+      </section>
+
+      <!-- ===============================================================
+           DOMAIN 1: SYSTEM DESIGN OF A FRONTEND & ITS CONNECTIONS
+           =============================================================== -->
+      <section class="domain-section" id="domain-1">
+        <div class="domain-banner">
+          <div>
+            <div class="domain-label">Domain 1 &bull; System Design &amp; Architecture</div>
+            <h2>The System Design of a Frontend &amp; Its Connections</h2>
+            <p>Click any node in the animated diagrams below to inspect what happens under the hood, or step through the junctions and splits.</p>
+          </div>
+          <span class="badge badge-vimp">V.IMP</span>
+        </div>
+
+        <!-- SECTION 1.1 -->
+        <article class="section-card" id="d1-s1">
+          <h3><span class="section-num">1.1</span> From Typing <code>youtube.com</code> in Chrome to Pixels on Screen <span class="badge badge-vimp">V.IMP</span></h3>
+
+          <p>
+            When you type <code>youtube.com</code> and press Enter, you are triggering a multi-hop distributed pipeline across <strong>browser internals, DNS hierarchies, cryptographic handshakes, edge CDNs, backend origin clusters, and GPU compositors</strong>. A full-stack engineer sees every junction and split along this path.
+          </p>
+
+          <!-- ANIMATED DIAGRAM 1: YOUTUBE.COM FULL JOURNEY -->
+          <div class="diagram-box" data-diagram="diag1">
+            <div class="diagram-toolbar">
+              <div class="diagram-title">&#9889; Flow 1: <code>youtube.com</code> End-to-End Request, Splits &amp; Critical Rendering Path</div>
+              <div class="diagram-controls">
+                <button class="diag-btn" data-action="toggle-play">&#9208; Pause</button>
+                <button class="diag-btn" data-action="step-prev">&#9664; Prev Hop</button>
+                <button class="diag-btn" data-action="step-next">Next Hop &#9654;</button>
+                <button class="diag-btn" data-action="reset">All Nodes</button>
+              </div>
+            </div>
+            <div class="diagram-canvas-wrap">
+              <svg class="arch-svg" viewBox="0 0 1020 470" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                  <marker id="arrow-sun" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--sunflower)" />
+                  </marker>
+                  <marker id="arrow-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent-teal)" />
+                  </marker>
+                </defs>
+
+                <!-- Lane Labels -->
+                <text x="20" y="24" class="edge-label">PHASE A: ADDRESS &amp; DNS RESOLUTION</text>
+                <text x="20" y="168" class="edge-label">PHASE B: TRANSPORT, EDGE CDN &amp; ORIGIN SPLIT</text>
+                <text x="20" y="328" class="edge-label">PHASE C: BROWSER RENDERING &amp; PARALLEL MEDIA PIPELINE</text>
+
+                <!-- EDGES: Phase A -->
+                <path class="edge-base" d="M 165 70 L 235 70" />
+                <path class="edge-flow" d="M 165 70 L 235 70" marker-end="url(#arrow-sun)" />
+
+                <path class="edge-base" d="M 385 70 L 455 70" />
+                <path class="edge-flow" d="M 385 70 L 455 70" marker-end="url(#arrow-sun)" />
+
+                <!-- Junction Split at Resolver -->
+                <path class="edge-base" d="M 605 70 L 675 70" />
+                <path class="edge-flow" d="M 605 70 L 675 70" marker-end="url(#arrow-sun)" />
+
+                <path class="edge-base" d="M 830 70 L 875 70 L 875 118 L 100 118 L 100 186" />
+                <path class="edge-flow" d="M 830 70 L 875 70 L 875 118 L 100 118 L 100 186" marker-end="url(#arrow-sun)" />
+
+                <!-- EDGES: Phase B -->
+                <path class="edge-base" d="M 180 220 L 245 220" />
+                <path class="edge-flow" d="M 180 220 L 245 220" marker-end="url(#arrow-sun)" />
+
+                <!-- CDN Edge Split (Junction 1) -->
+                <circle cx="430" cy="220" r="7" fill="var(--sunflower-bright)" stroke="#171103" stroke-width="2" />
+                <circle cx="430" cy="220" r="12" fill="none" stroke="var(--sunflower)" stroke-width="2" class="pulse-ring" />
+                <path class="edge-base" d="M 405 220 L 430 220" />
+
+                <!-- Split Up: Cache Hit Static/Video -->
+                <path class="edge-base" d="M 430 220 L 470 182 L 540 182" />
+                <path class="edge-flow-reverse" d="M 430 220 L 470 182 L 540 182" marker-end="url(#arrow-teal)" />
+                <text x="444" y="174" class="edge-label">HIT (Static/Video)</text>
+
+                <!-- Split Down: Cache Miss Dynamic HTML/API -->
+                <path class="edge-base" d="M 430 220 L 470 258 L 540 258" />
+                <path class="edge-flow" d="M 430 220 L 470 258 L 540 258" marker-end="url(#arrow-sun)" />
+                <text x="442" y="276" class="edge-label">MISS (Dynamic)</text>
+
+                <path class="edge-base" d="M 700 258 L 765 258" />
+                <path class="edge-flow" d="M 700 258 L 765 258" marker-end="url(#arrow-sun)" />
+
+                <!-- Return to Browser Renderer -->
+                <path class="edge-base" d="M 935 258 L 968 258 L 968 308 L 105 308 L 105 348" />
+                <path class="edge-flow-reverse" d="M 935 258 L 968 258 L 968 308 L 105 308 L 105 348" marker-end="url(#arrow-teal)" />
+                <text x="480" y="302" class="edge-label">HTML + Hydration JSON + Chunk Manifest Returned</text>
+
+                <!-- EDGES: Phase C -->
+                <path class="edge-base" d="M 190 385 L 255 385" />
+                <path class="edge-flow" d="M 190 385 L 255 385" marker-end="url(#arrow-sun)" />
+
+                <path class="edge-base" d="M 420 385 L 485 385" />
+                <path class="edge-flow" d="M 420 385 L 485 385" marker-end="url(#arrow-sun)" />
+
+                <!-- Split after JS Hydration (Junction 2) -->
+                <circle cx="675" cy="385" r="7" fill="var(--sunflower-bright)" stroke="#171103" stroke-width="2" />
+                <circle cx="675" cy="385" r="12" fill="none" stroke="var(--sunflower)" stroke-width="2" class="pulse-ring" />
+                <path class="edge-base" d="M 650 385 L 675 385" />
+
+                <path class="edge-base" d="M 675 385 L 725 352 L 775 352" />
+                <path class="edge-flow" d="M 675 385 L 725 352 L 775 352" marker-end="url(#arrow-sun)" />
+
+                <path class="edge-base" d="M 675 385 L 725 418 L 775 418" />
+                <path class="edge-flow-purple" d="M 675 385 L 725 418 L 775 418" marker-end="url(#arrow-sun)" />
+
+                <!-- NODES -->
+                <g class="node-group" data-step="1" data-info="1. Chrome Omnibox & HSTS Check: Browser parses URL, upgrades HTTP -> HTTPS via local HSTS preload list (never sends plaintext HTTP first), and checks Browser Memory/ServiceWorker cache.">
+                  <rect class="node-rect-accent" x="20" y="40" width="145" height="60" />
+                  <text x="92" y="65" text-anchor="middle" class="node-title-dark">1. Chrome URL Bar</text>
+                  <text x="92" y="83" text-anchor="middle" class="node-sub-dark">HSTS + SW Cache</text>
+                </g>
+
+                <g class="node-group" data-step="2" data-info="2. Local DNS Cache Check: Checks Browser DNS cache -> OS hosts/DNS cache -> Local Router cache. If miss, delegates to Recursive Resolver (ISP or 8.8.8.8 / 1.1.1.1 over DoH).">
+                  <rect class="node-rect" x="235" y="40" width="150" height="60" />
+                  <text x="310" y="65" text-anchor="middle" class="node-title">2. OS / Local Cache</text>
+                  <text x="310" y="83" text-anchor="middle" class="node-sub">Browser &rarr; OS &rarr; Router</text>
+                </g>
+
+                <g class="node-group" data-step="3" data-info="3. Recursive DNS Resolver: Walks Root (.) -> TLD (.com) -> Authoritative Nameserver (ns1.google.com) to resolve youtube.com to an Anycast IPv4/IPv6 address (e.g., 142.250.x.x).">
+                  <rect class="node-rect" x="455" y="40" width="150" height="60" />
+                  <text x="530" y="65" text-anchor="middle" class="node-title">3. Recursive DNS</text>
+                  <text x="530" y="83" text-anchor="middle" class="node-sub">Root &rarr; .com &rarr; Auth NS</text>
+                </g>
+
+                <g class="node-group" data-step="4" data-info="4. IP Returned + Anycast Routing: BGP Anycast routes your packet to the physically closest Google/YouTube Edge POP (Point of Presence) rather than one single server.">
+                  <rect class="node-rect-alt" x="675" y="40" width="155" height="60" />
+                  <text x="752" y="65" text-anchor="middle" class="node-title">4. Anycast Edge IP</text>
+                  <text x="752" y="83" text-anchor="middle" class="node-sub">BGP Nearest POP</text>
+                </g>
+
+                <g class="node-group" data-step="5" data-info="5. TCP/QUIC + TLS 1.3 Handshake: Establishes encrypted tunnel (1-RTT in TLS 1.3; or 0-RTT with QUIC/HTTP3). ALPN negotiates HTTP/2 or HTTP/3 multiplexing.">
+                  <rect class="node-rect" x="20" y="190" width="160" height="60" />
+                  <text x="100" y="215" text-anchor="middle" class="node-title">5. TCP/QUIC + TLS 1.3</text>
+                  <text x="100" y="233" text-anchor="middle" class="node-sub">HTTPS &bull; ALPN h2/h3</text>
+                </g>
+
+                <g class="node-group" data-step="6" data-info="6. Edge CDN / Reverse Proxy: Terminates TLS. Splits traffic: static JS/CSS/thumbnails/video segments hit edge cache immediately; dynamic home feed routes inward.">
+                  <rect class="node-rect-accent" x="245" y="190" width="160" height="60" />
+                  <text x="325" y="215" text-anchor="middle" class="node-title-dark">6. Edge CDN / POP</text>
+                  <text x="325" y="233" text-anchor="middle" class="node-sub-dark">TLS Term &amp; Split</text>
+                </g>
+
+                <g class="node-group" data-step="7" data-info="7A. Edge Cache Hit: Static JS bundles, CSS, avatars, and pre-chunked DASH/HLS video segments are served from RAM/SSD at the Edge POP in <20ms.">
+                  <rect class="node-rect-alt" x="540" y="152" width="160" height="56" />
+                  <text x="620" y="176" text-anchor="middle" class="node-title">7A. Edge Media/Assets</text>
+                  <text x="620" y="194" text-anchor="middle" class="node-sub">JS/CSS/Video Chunks</text>
+                </g>
+
+                <g class="node-group" data-step="8" data-info="7B. Load Balancer / API Gateway: L7 Reverse Proxy checks auth cookies, rate limits, AB experiment flags, and routes to healthy Web/App servers.">
+                  <rect class="node-rect" x="540" y="228" width="160" height="58" />
+                  <text x="620" y="253" text-anchor="middle" class="node-title">7B. L7 Load Balancer</text>
+                  <text x="620" y="271" text-anchor="middle" class="node-sub">Auth &bull; Rate Limit</text>
+                </g>
+
+                <g class="node-group" data-step="9" data-info="8. Origin App Server + RecSys/DB: Personalized feed, subscriptions, and initial HTML shell + serialized JSON state (ytInitialData) are assembled from microservices & databases.">
+                  <rect class="node-rect" x="765" y="228" width="170" height="58" />
+                  <text x="850" y="253" text-anchor="middle" class="node-title">8. App Server + DB</text>
+                  <text x="850" y="271" text-anchor="middle" class="node-sub">SSR Shell + Feed API</text>
+                </g>
+
+                <g class="node-group" data-step="10" data-info="9. Critical Rendering Path (CRP): HTML -> DOM Tree, CSS -> CSSOM -> Render Tree -> Layout (geometry) -> Paint -> GPU Compositor layers render first pixels (FCP/LCP).">
+                  <rect class="node-rect-accent" x="20" y="355" width="170" height="60" />
+                  <text x="105" y="380" text-anchor="middle" class="node-title-dark">9. DOM + CSSOM &rarr; GPU</text>
+                  <text x="105" y="398" text-anchor="middle" class="node-sub-dark">Layout &bull; Paint &bull; Comp</text>
+                </g>
+
+                <g class="node-group" data-step="11" data-info="10. JS Parse, Execute & Hydrate: V8 compiles JS, attaches event listeners to DOM, hydrates component state, and boots the Event Loop (Call Stack + Microtask/Macrotask queues).">
+                  <rect class="node-rect" x="255" y="355" width="165" height="60" />
+                  <text x="337" y="380" text-anchor="middle" class="node-title">10. V8 Hydrate &amp; Loop</text>
+                  <text x="337" y="398" text-anchor="middle" class="node-sub">Listeners + State Tree</text>
+                </g>
+
+                <g class="node-group" data-step="12" data-info="11. Async Fetch & Media Split: Once hydrated, Frontend splits into background API calls (comments, watch-next) AND Adaptive Bitrate Video streaming (DASH/MSE chunks).">
+                  <rect class="node-rect-alt" x="485" y="355" width="165" height="60" />
+                  <text x="567" y="380" text-anchor="middle" class="node-title">11. Async Runtime</text>
+                  <text x="567" y="398" text-anchor="middle" class="node-sub">Fetch + MSE Player</text>
+                </g>
+
+                <g class="node-group" data-step="13" data-info="12A. DASH / HLS Adaptive Video: Media Source Extensions fetch 2-4s encrypted video/audio chunks from closest CDN cache, auto-switching 360p <-> 4K based on bandwidth.">
+                  <rect class="node-rect" x="775" y="325" width="210" height="52" />
+                  <text x="880" y="347" text-anchor="middle" class="node-title">12A. Video Chunks (DASH)</text>
+                  <text x="880" y="364" text-anchor="middle" class="node-sub">MSE Adaptive Bitrate</text>
+                </g>
+
+                <g class="node-group" data-step="14" data-info="12B. Live API / Telemetry / Chat: Parallel XHR/fetch for comments, live chat via SSE/WebSockets, and Beacon/Web-Vitals telemetry back to backend.">
+                  <rect class="node-rect" x="775" y="392" width="210" height="52" />
+                  <text x="880" y="414" text-anchor="middle" class="node-title">12B. Comments &amp; Live Chat</text>
+                  <text x="880" y="431" text-anchor="middle" class="node-sub">REST / SSE / WebSocket</text>
+                </g>
+              </svg>
+            </div>
+            <div class="diagram-inspector">
+              <span data-inspector><strong>Inspector:</strong> Click any node above or press <em>Next Hop</em> to trace each stage in detail.</span>
+              <span style="font-size:0.78rem; color:var(--text-muted);">Legend: <strong style="color:var(--sunflower-deep);">Amber</strong> = Forward Request &bull; <strong style="color:var(--accent-teal);">Teal</strong> = Cache/Response &bull; <strong style="color:#8B5CF6;">Violet</strong> = Streaming</span>
+            </div>
+          </div>
+
+          <h4>Deep-Dive Breakdown of Key Components</h4>
+          <div class="grid-2">
+            <div class="mini-card">
+              <h5>1. Browser Multi-Process Architecture</h5>
+              <p>Chrome isn't one program — it isolates tabs for security &amp; stability:</p>
+              <ul>
+                <li><strong>Browser Process:</strong> Address bar, bookmarks, file/network coordination.</li>
+                <li><strong>Network Process:</strong> Handles DNS, TCP/QUIC, TLS, cookies, HTTP cache.</li>
+                <li><strong>Renderer Process (1 per site origin):</strong> Blink (HTML/CSS parser, Layout) + V8 (JS engine).</li>
+                <li><strong>GPU Process:</strong> Composites layers onto your screen at 60/120fps.</li>
+              </ul>
+            </div>
+            <div class="mini-card">
+              <h5>2. Critical Rendering Path (CRP)</h5>
+              <p>Why frontend performance lives or dies here:</p>
+              <ol>
+                <li>Bytes &rarr; Characters &rarr; Tokens &rarr; <strong>DOM Tree</strong></li>
+                <li>CSS Bytes &rarr; <strong>CSSOM Tree</strong> (render-blocking!)</li>
+                <li>DOM + CSSOM &rarr; <strong>Render Tree</strong> (visible nodes only)</li>
+                <li><strong>Layout (Reflow):</strong> Calculates exact <code>x, y, width, height</code></li>
+                <li><strong>Paint &amp; Composite:</strong> Draws pixels &amp; GPU layers (use <code>transform</code>/<code>opacity</code> to skip Layout!).</li>
+              </ol>
+            </div>
+          </div>
+
+          <div class="callout callout-sun">
+            <div class="callout-title">&#128161; Why <code>&lt;script&gt;</code> Placement &amp; Bundling Matter</div>
+            Plain <code>&lt;script&gt;</code> tags <strong>pause HTML parsing</strong> because JS can call <code>document.write()</code> or query the DOM. Modern apps use <code>&lt;script type="module" defer&gt;</code> (standard in Vite/React) so JS downloads in parallel and executes after HTML is parsed, keeping First Contentful Paint fast.
+          </div>
+        </article>
+
+        <!-- SECTION 1.2 -->
+        <article class="section-card" id="d1-s2">
+          <h3><span class="section-num">1.2</span> How Backend &amp; Other Components Communicate with Frontend <span class="badge badge-vimp">V.IMP</span></h3>
+
+          <p>
+            A frontend does not directly query PostgreSQL, MongoDB, or Kafka — doing so would expose database credentials to every browser user! Instead, the frontend communicates across an <strong>API Gateway / BFF Boundary</strong> using five distinct communication protocols, each chosen for a specific data shape and latency requirement.
+          </p>
+
+          <!-- ANIMATED DIAGRAM 2: 5 COMMUNICATION PROTOCOLS -->
+          <div class="diagram-box" data-diagram="diag2">
+            <div class="diagram-toolbar">
+              <div class="diagram-title">&#128225; Flow 2: Frontend &harr; Gateway &harr; Backend Communication Patterns (Junctions &amp; Splits)</div>
+              <div class="diagram-controls">
+                <button class="diag-btn" data-action="toggle-play">&#9208; Pause</button>
+                <button class="diag-btn" data-action="step-prev">&#9664; Prev</button>
+                <button class="diag-btn" data-action="step-next">Next &#9654;</button>
+                <button class="diag-btn" data-action="reset">All Nodes</button>
+              </div>
+            </div>
+            <div class="diagram-canvas-wrap">
+              <svg class="arch-svg" viewBox="0 0 1020 430" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                  <marker id="arrow2-sun" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--sunflower)" />
+                  </marker>
+                  <marker id="arrow2-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent-teal)" />
+                  </marker>
+                </defs>
+
+                <!-- Left: Frontend Client -> Transport Junction -->
+                <path class="edge-base" d="M 185 215 L 250 215" />
+                <path class="edge-flow" d="M 185 215 L 250 215" marker-end="url(#arrow2-sun)" />
+
+                <!-- Junction Hub at API Gateway / Proxy -->
+                <circle cx="435" cy="215" r="8" fill="var(--sunflower-bright)" stroke="#171103" stroke-width="2" />
+                <circle cx="435" cy="215" r="14" fill="none" stroke="var(--sunflower)" stroke-width="2" class="pulse-ring" />
+                <path class="edge-base" d="M 410 215 L 435 215" />
+
+                <!-- 5 Protocol Splits -->
+                <!-- 1. REST -->
+                <path class="edge-base" d="M 435 215 C 475 215, 480 55, 530 55" />
+                <path class="edge-flow" d="M 435 215 C 475 215, 480 55, 530 55" marker-end="url(#arrow2-sun)" />
+                <path class="edge-base" d="M 730 55 L 810 55" />
+                <path class="edge-flow-reverse" d="M 810 55 L 730 55" marker-end="url(#arrow2-teal)" />
+
+                <!-- 2. GraphQL -->
+                <path class="edge-base" d="M 435 215 C 475 215, 480 135, 530 135" />
+                <path class="edge-flow" d="M 435 215 C 475 215, 480 135, 530 135" marker-end="url(#arrow2-sun)" />
+                <path class="edge-base" d="M 730 135 L 810 135" />
+                <path class="edge-flow-reverse" d="M 810 135 L 730 135" marker-end="url(#arrow2-teal)" />
+
+                <!-- 3. WebSocket -->
+                <path class="edge-base" d="M 435 215 L 530 215" />
+                <path class="edge-flow-purple" d="M 435 215 L 530 215" marker-end="url(#arrow2-sun)" />
+                <path class="edge-base" d="M 730 215 L 810 215" />
+                <path class="edge-flow-purple" d="M 730 215 L 810 215" />
+
+                <!-- 4. SSE (AI Streaming) -->
+                <path class="edge-base" d="M 435 215 C 475 215, 480 295, 530 295" />
+                <path class="edge-flow-reverse" d="M 530 295 C 480 295, 475 215, 435 215" marker-end="url(#arrow2-teal)" />
+                <path class="edge-base" d="M 730 295 L 810 295" />
+                <path class="edge-flow-reverse" d="M 810 295 L 730 295" marker-end="url(#arrow2-teal)" />
+
+                <!-- 5. Webhooks -> Queue -> Push -->
+                <path class="edge-base" d="M 435 215 C 475 215, 480 375, 530 375" />
+                <path class="edge-flow-reverse" d="M 530 375 C 480 375, 475 215, 435 215" marker-end="url(#arrow2-teal)" />
+                <path class="edge-base" d="M 730 375 L 810 375" />
+                <path class="edge-flow-reverse" d="M 810 375 L 730 375" marker-end="url(#arrow2-teal)" />
+
+                <!-- NODES -->
+                <g class="node-group" data-step="1" data-info="Frontend App (React / Next / Flutter / UI5): Houses UI Components, Query Cache (TanStack Query), Auth Tokens/Cookies, and HTTP/WS Clients.">
+                  <rect class="node-rect-accent" x="20" y="175" width="165" height="80" />
+                  <text x="102" y="205" text-anchor="middle" class="node-title-dark">Frontend Client</text>
+                  <text x="102" y="224" text-anchor="middle" class="node-sub-dark">UI + Cache + Client</text>
+                  <text x="102" y="241" text-anchor="middle" class="node-sub-dark">fetch / axios / WS</text>
+                </g>
+
+                <g class="node-group" data-step="2" data-info="API Gateway / BFF / Reverse Proxy: Enforces CORS headers, verifies JWT/Session Cookies, rate-limits abuse, and splits traffic to specialized backend endpoints.">
+                  <rect class="node-rect" x="250" y="175" width="160" height="80" />
+                  <text x="330" y="205" text-anchor="middle" class="node-title">API Gateway / BFF</text>
+                  <text x="330" y="224" text-anchor="middle" class="node-sub">CORS &bull; JWT &bull; Proxy</text>
+                  <text x="330" y="241" text-anchor="middle" class="node-sub">Nginx / Next / Envoy</text>
+                </g>
+
+                <g class="node-group" data-step="3" data-info="1. REST (HTTP/JSON): Standard request-response (GET/POST/PUT/DELETE). Best for CRUD resources, caching via HTTP ETag/Cache-Control, and Django/Spring/Express APIs.">
+                  <rect class="node-rect-alt" x="530" y="25" width="200" height="60" />
+                  <text x="630" y="50" text-anchor="middle" class="node-title">1. REST / HTTP JSON</text>
+                  <text x="630" y="68" text-anchor="middle" class="node-sub">Req/Res &bull; CRUD &bull; Cacheable</text>
+                </g>
+
+                <g class="node-group" data-step="4" data-info="2. GraphQL (/graphql): Client specifies exact fields needed in one POST query, preventing over-fetching and under-fetching across nested data graphs.">
+                  <rect class="node-rect" x="530" y="105" width="200" height="60" />
+                  <text x="630" y="130" text-anchor="middle" class="node-title">2. GraphQL (Single EP)</text>
+                  <text x="630" y="148" text-anchor="middle" class="node-sub">Exact Schema &bull; Zero Overfetch</text>
+                </g>
+
+                <g class="node-group" data-step="5" data-info="3. WebSockets (wss://): Persistent bi-directional TCP socket upgraded from HTTP 101. Both FE & BE push frames anytime. Used for chat, multiplayer, live trading tickers.">
+                  <rect class="node-rect-accent" x="530" y="185" width="200" height="60" />
+                  <text x="630" y="210" text-anchor="middle" class="node-title-dark">3. WebSockets (wss://)</text>
+                  <text x="630" y="228" text-anchor="middle" class="node-sub-dark">Full-Duplex Bi-Directional</text>
+                </g>
+
+                <g class="node-group" data-step="6" data-info="4. Server-Sent Events (SSE): Standard HTTP stream (Content-Type: text/event-stream) where backend pushes chunks one-way. Used by ChatGPT, Claude & Gemini for token streaming!">
+                  <rect class="node-rect" x="530" y="265" width="200" height="60" />
+                  <text x="630" y="290" text-anchor="middle" class="node-title">4. SSE (EventSource)</text>
+                  <text x="630" y="308" text-anchor="middle" class="node-sub">1-Way Stream (AI Tokens!)</text>
+                </g>
+
+                <g class="node-group" data-step="7" data-info="5. Webhooks + Async Push: External service (Stripe/GitHub) hits your Backend webhook -> Worker Queue -> Backend pushes alert to Frontend via Web Push or Socket.">
+                  <rect class="node-rect-alt" x="530" y="345" width="200" height="60" />
+                  <text x="630" y="370" text-anchor="middle" class="node-title">5. Webhooks &rarr; Push</text>
+                  <text x="630" y="388" text-anchor="middle" class="node-sub">Async Jobs &bull; Notifications</text>
+                </g>
+
+                <!-- Right: Backend Services -->
+                <g class="node-group" data-step="8" data-info="Backend Controllers & Services (Django Views, Express Routers, Spring @RestController, SAP CAP): Run business logic, authorization checks, and query PostgreSQL/Redis.">
+                  <rect class="node-rect" x="810" y="25" width="185" height="60" />
+                  <text x="902" y="50" text-anchor="middle" class="node-title">REST Controllers + DB</text>
+                  <text x="902" y="68" text-anchor="middle" class="node-sub">Django / Node / Spring</text>
+                </g>
+
+                <g class="node-group" data-step="9" data-info="GraphQL Resolvers + DataLoader: Stitch multiple microservices or SQL tables into one clean JSON tree without N+1 database query explosions.">
+                  <rect class="node-rect" x="810" y="105" width="185" height="60" />
+                  <text x="902" y="130" text-anchor="middle" class="node-title">GQL Resolvers + Cache</text>
+                  <text x="902" y="148" text-anchor="middle" class="node-sub">Apollo / Yoga / Strawberry</text>
+                </g>
+
+                <g class="node-group" data-step="10" data-info="Realtime Pub/Sub Broker: Redis Pub/Sub or Kafka fans out live socket events across multiple horizontally scaled WebSocket server instances.">
+                  <rect class="node-rect" x="810" y="185" width="185" height="60" />
+                  <text x="902" y="210" text-anchor="middle" class="node-title">Socket + Redis Pub/Sub</text>
+                  <text x="902" y="228" text-anchor="middle" class="node-sub">Socket.IO / Channels</text>
+                </g>
+
+                <g class="node-group" data-step="11" data-info="LLM / Streaming Worker: Streams token-by-token over HTTP chunked encoding to the frontend ReadableStream reader without holding a stateful WebSocket.">
+                  <rect class="node-rect" x="810" y="265" width="185" height="60" />
+                  <text x="902" y="290" text-anchor="middle" class="node-title">AI / Stream Producer</text>
+                  <text x="902" y="308" text-anchor="middle" class="node-sub">Chunked Transfer Stream</text>
+                </g>
+
+                <g class="node-group" data-step="12" data-info="Queue & Webhook Receiver: Stripe/Payment/SAP events land on a backend webhook, enqueue a Celery/BullMQ job, and trigger a frontend UI refresh or Web Push.">
+                  <rect class="node-rect" x="810" y="345" width="185" height="60" />
+                  <text x="902" y="370" text-anchor="middle" class="node-title">Queue / Worker / Push</text>
+                  <text x="902" y="388" text-anchor="middle" class="node-sub">Stripe &bull; Celery &bull; FCM</text>
+                </g>
+              </svg>
+            </div>
+            <div class="diagram-inspector">
+              <span data-inspector><strong>Inspector:</strong> Click any protocol or backend block to see when &amp; why it's used.</span>
+            </div>
+          </div>
+
+          <h4>Three Essential Connection Concepts Every Developer Hits</h4>
+          <div class="grid-3">
+            <div class="mini-card">
+              <h5>CORS (Cross-Origin)</h5>
+              <p>A <strong>browser-only</strong> security rule! If FE is on <code>localhost:5173</code> and BE is on <code>localhost:8000</code>, the browser sends a preflight <code>OPTIONS</code> request. Backend must reply with <code>Access-Control-Allow-Origin</code> (not Postman — Postman ignores CORS!).</p>
+            </div>
+            <div class="mini-card">
+              <h5>Auth: Cookies vs Bearer</h5>
+              <p><strong>HttpOnly Cookies:</strong> Browser attaches automatically; immune to XSS JS theft, needs CSRF protection.<br><strong>Bearer JWT:</strong> Stored in memory/storage, sent via <code>Authorization</code> header; works cleanly across mobile &amp; cross-domain APIs.</p>
+            </div>
+            <div class="mini-card">
+              <h5>BFF (Backend-for-Frontend)</h5>
+              <p>A thin server layer (like Next.js Route Handlers or SAP AppRouter) sitting in front of microservices. Hides API keys, merges 4 backend calls into 1 FE call, and keeps tokens in secure server cookies.</p>
+            </div>
+          </div>
+        </article>
+
+        <!-- SECTION 1.3 [Y.W] -->
+        <article class="section-card" id="d1-s3">
+          <h3><span class="section-num">1.3</span> [Y.W] The 4-Layer Cache Hierarchy &amp; Browser Observability <span class="badge badge-yw">Y.W</span></h3>
+
+          <p>
+            Most senior frontend/full-stack bugs happen because developers forget <strong>how many caches sit between a button click and a database row</strong>. When a user says <em>"I updated my profile, why do I still see the old name?"</em>, one of these 4 caches is stale.
+          </p>
+
+          <!-- ANIMATED DIAGRAM 3: 4-LAYER CACHE -->
+          <div class="diagram-box" data-diagram="diag3">
+            <div class="diagram-toolbar">
+              <div class="diagram-title">&#128451; Flow 3: The 4-Layer Cache Waterfall (Hit vs Stale-While-Revalidate vs Origin Miss)</div>
+              <div class="diagram-controls">
+                <button class="diag-btn" data-action="toggle-play">&#9208; Pause</button>
+                <button class="diag-btn" data-action="step-prev">&#9664; Prev</button>
+                <button class="diag-btn" data-action="step-next">Next &#9654;</button>
+                <button class="diag-btn" data-action="reset">All Nodes</button>
+              </div>
+            </div>
+            <div class="diagram-canvas-wrap">
+              <svg class="arch-svg" viewBox="0 0 1020 260" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                  <marker id="arrow3-sun" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--sunflower)" />
+                  </marker>
+                  <marker id="arrow3-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent-teal)" />
+                  </marker>
+                </defs>
+
+                <!-- Forward Miss Path -->
+                <path class="edge-base" d="M 185 110 L 240 110" />
+                <path class="edge-flow" d="M 185 110 L 240 110" marker-end="url(#arrow3-sun)" />
+                <path class="edge-base" d="M 405 110 L 460 110" />
+                <path class="edge-flow" d="M 405 110 L 460 110" marker-end="url(#arrow3-sun)" />
+                <path class="edge-base" d="M 625 110 L 680 110" />
+                <path class="edge-flow" d="M 625 110 L 680 110" marker-end="url(#arrow3-sun)" />
+                <path class="edge-base" d="M 845 110 L 900 110" />
+                <path class="edge-flow" d="M 845 110 L 900 110" marker-end="url(#arrow3-sun)" />
+
+                <!-- Fast Hit Return Arc -->
+                <path class="edge-base" d="M 322 150 L 322 208 L 102 208 L 102 150" />
+                <path class="edge-flow-reverse" d="M 322 150 L 322 208 L 102 208 L 102 150" marker-end="url(#arrow3-teal)" />
+                <text x="212" y="226" text-anchor="middle" class="edge-label">0ms Instant SWR Hit (Background Revalidate)</text>
+
+                <!-- Origin Revalidation Return Arc -->
+                <path class="edge-base" d="M 950 150 L 950 208 L 540 208 L 540 150" />
+                <path class="edge-flow-reverse" d="M 950 150 L 950 208 L 540 208 L 540 150" marker-end="url(#arrow3-teal)" />
+                <text x="745" y="226" text-anchor="middle" class="edge-label">Cache-Control + ETag Hydration</text>
+
+                <g class="node-group" data-step="1" data-info="Layer 1 — UI Memory State: React useState, Zustand, Redux. Exists only in RAM for the current tab; wiped on page refresh.">
+                  <rect class="node-rect-accent" x="20" y="70" width="165" height="80" />
+                  <text x="102" y="100" text-anchor="middle" class="node-title-dark">1. UI Memory State</text>
+                  <text x="102" y="118" text-anchor="middle" class="node-sub-dark">Zustand / Redux</text>
+                  <text x="102" y="135" text-anchor="middle" class="node-sub-dark">&lt;1ms &bull; Ephemeral</text>
+                </g>
+
+                <g class="node-group" data-step="2" data-info="Layer 2 — Client Query Cache: TanStack Query / SWR / Apollo Cache. Deduplicates identical API calls, returns cached data instantly, and revalidates silently in background.">
+                  <rect class="node-rect" x="240" y="70" width="165" height="80" />
+                  <text x="322" y="100" text-anchor="middle" class="node-title">2. Client Query Cache</text>
+                  <text x="322" y="118" text-anchor="middle" class="node-sub">TanStack Query / SWR</text>
+                  <text x="322" y="135" text-anchor="middle" class="node-sub">~1ms &bull; Invalidate Key</text>
+                </g>
+
+                <g class="node-group" data-step="3" data-info="Layer 3 — Browser HTTP & Service Worker Cache: Controlled by HTTP headers (Cache-Control: max-age, immutable, ETag -> 304 Not Modified).">
+                  <rect class="node-rect-alt" x="460" y="70" width="165" height="80" />
+                  <text x="542" y="100" text-anchor="middle" class="node-title">3. Browser HTTP Cache</text>
+                  <text x="542" y="118" text-anchor="middle" class="node-sub">Cache-Control / ETag</text>
+                  <text x="542" y="135" text-anchor="middle" class="node-sub">~5ms &bull; Disk / SW</text>
+                </g>
+
+                <g class="node-group" data-step="4" data-info="Layer 4 — CDN Edge Cache: CloudFront, Cloudflare, Vercel Edge. Serves cached public API responses & hashed JS bundles globally.">
+                  <rect class="node-rect" x="680" y="70" width="165" height="80" />
+                  <text x="762" y="100" text-anchor="middle" class="node-title">4. CDN Edge Cache</text>
+                  <text x="762" y="118" text-anchor="middle" class="node-sub">Cloudflare / CloudFront</text>
+                  <text x="762" y="135" text-anchor="middle" class="node-sub">~20ms &bull; Shared POP</text>
+                </g>
+
+                <g class="node-group" data-step="5" data-info="Origin Server + Redis + DB: Final source of truth when all caches miss or when performing a write mutation (POST/PATCH/DELETE).">
+                  <rect class="node-rect-accent" x="900" y="70" width="100" height="80" />
+                  <text x="950" y="102" text-anchor="middle" class="node-title-dark">Origin</text>
+                  <text x="950" y="120" text-anchor="middle" class="node-sub-dark">API + DB</text>
+                  <text x="950" y="136" text-anchor="middle" class="node-sub-dark">~80ms+</text>
+                </g>
+              </svg>
+            </div>
+            <div class="diagram-inspector">
+              <span data-inspector><strong>Inspector:</strong> Click any cache layer to see how invalidation works.</span>
+            </div>
+          </div>
+
+          <div class="callout callout-teal">
+            <div class="callout-title">&#128274; [Y.W] Security &amp; End-to-End Observability Essentials</div>
+            <ul>
+              <li><strong>Core Web Vitals:</strong> Google &amp; engineering teams measure frontend health via <strong>LCP</strong> (Largest Contentful Paint &lt; 2.5s), <strong>INP</strong> (Interaction to Next Paint &lt; 200ms), and <strong>CLS</strong> (Cumulative Layout Shift &lt; 0.1).</li>
+              <li><strong>XSS vs CSP:</strong> Never inject unsanitized HTML (<code>dangerouslySetInnerHTML</code>). Pair React's auto-escaping with a strict <code>Content-Security-Policy</code> header.</li>
+              <li><strong>Distributed Tracing (<code>traceparent</code>):</strong> OpenTelemetry in the browser attaches a trace ID header to outgoing <code>fetch</code> requests so a slow button click can be traced all the way down to a slow SQL query!</li>
+            </ul>
+          </div>
+        </article>
+      </section>
+
+      <!-- ===============================================================
+           DOMAIN 2: FRONTEND FRAMEWORKS & HOW A DEVELOPER WORKS ON THEM
+           =============================================================== -->
+      <section class="domain-section" id="domain-2">
+        <div class="domain-banner">
+          <div>
+            <div class="domain-label">Domain 2 &bull; Frameworks &amp; Developer Workflow</div>
+            <h2>Frontend Frameworks &amp; How Developers Work on Them</h2>
+            <p>Deep-dive mastery on your resume skills (React &amp; Next.js), comparison matrices, plus non-web ecosystems like Flutter and SAPUI5.</p>
+          </div>
+          <span class="badge badge-imp">IMP</span>
+        </div>
+
+        <!-- SECTION 2.1: REACT.JS -->
+        <article class="section-card" id="d2-s1">
+          <h3><span class="section-num">2.1</span> React.js — Complete Architecture &amp; Developer Guide <span class="badge badge-vimp">RESUME SKILL</span></h3>
+
+          <p>
+            React is a <strong>declarative UI library</strong> built around one equation: <code>UI = f(state)</code>. Instead of manually finding DOM nodes (<code>document.getElementById(...).innerText = ...</code>) and mutating them, you describe what the screen should look like for a given state, and React efficiently computes and applies the minimal DOM updates.
+          </p>
+
+          <h4>1. Under the Hood: JSX, Virtual DOM, Fiber &amp; Reconciliation</h4>
+          <ul>
+            <li><strong>JSX Compilation:</strong> Browser doesn't understand JSX. Vite/Babel compiles <code>&lt;Button color="gold" /&gt;</code> into <code>_jsx(Button, { color: "gold" })</code>, returning lightweight plain JS objects (React Elements).</li>
+            <li><strong>React Fiber (The Engine):</strong> An internal tree of Fiber nodes representing work units. Fiber allows React to <strong>pause, prioritize, and batch</strong> rendering work (Concurrent Mode) so high-priority typing/clicks never freeze while heavy lists re-render.</li>
+            <li><strong>Reconciliation &amp; the <code>key</code> Prop:</strong> When state changes, React diffs the previous Fiber tree vs the new tree in O(n) time. Never use array <code>index</code> as <code>key</code> in dynamic lists — it breaks state mapping on insert/delete! Always use a stable database ID (<code>key={user.id}</code>).</li>
+            <li><strong>One-Way Data Flow:</strong> Props flow <em>down</em> (Parent &rarr; Child); events/callbacks flow <em>up</em>.</li>
+          </ul>
+
+          <h4>2. Hooks You Must Know Cold (And Their Traps)</h4>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Hook</th><th>What It Actually Does</th><th>Common Trap / Interview &amp; Debug Gotcha</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><code>useState</code></td><td>Stores component-local reactive state; triggers re-render on setter call.</td><td><strong>Stale closure &amp; batching:</strong> Calling <code>setCount(count + 1)</code> twice only adds 1. Use functional update <code>setCount(c =&gt; c + 1)</code>.</td></tr>
+                <tr><td><code>useEffect</code></td><td>Synchronizes component with an <strong>external system</strong> (subscriptions, timers, WebSockets, DOM APIs) after paint.</td><td><strong>Don't abuse for data fetching or derived state!</strong> Missing dependency array causes infinite API loops; forgetting cleanup leaks listeners.</td></tr>
+                <tr><td><code>useRef</code></td><td>Mutable box (<code>.current</code>) that persists across renders <em>without</em> triggering re-renders; also holds DOM references.</td><td>Reading/writing <code>ref.current</code> during render causes unpredictable UI; great for AbortControllers, timers, and previous values.</td></tr>
+                <tr><td><code>useMemo</code> / <code>useCallback</code></td><td>Memoizes expensive computed values / stabilizes function references between renders.</td><td>Overusing adds memory overhead. Useful when passing callbacks to <code>React.memo</code> children or heavy table sorting. (React 19 Compiler auto-memoizes!).</td></tr>
+                <tr><td><code>useContext</code></td><td>Injects values down a tree without prop-drilling (Theme, Auth User, Locale).</td><td>Every consumer re-renders when context value changes — don't put fast-changing state in one giant Context; split or use Zustand.</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h4>3. How a Developer Organizes State in a Real React App</h4>
+          <div class="grid-2">
+            <div class="mini-card">
+              <h5>The 4 Types of State (Don't Mix Them!)</h5>
+              <ul>
+                <li><strong>1. Local UI State:</strong> Modal open, input text &rarr; <code>useState</code></li>
+                <li><strong>2. URL / Navigation State:</strong> Filters, page=2, search query &rarr; <code>useSearchParams</code> (shareable links!)</li>
+                <li><strong>3. Server / Async Cache State:</strong> Users list, orders from Django/Spring &rarr; <strong>TanStack Query / RTK Query</strong> (NOT Redux manually!)</li>
+                <li><strong>4. Global Client State:</strong> Sidebar collapsed, audio player, multi-step wizard &rarr; <strong>Zustand / Redux Toolkit</strong></li>
+              </ul>
+            </div>
+            <div class="mini-card">
+              <h5>Modern React (Vite) Folder Anatomy</h5>
+              <pre style="background:transparent; color:var(--text-primary); padding:0; font-size:0.79rem;">src/
+&#9500;&#9472; api/          # axios/fetch client + endpoint modules
+&#9500;&#9472; components/   # Reusable UI atoms (Button, Modal)
+&#9500;&#9472; features/     # Domain slices (auth/, orders/, chat/)
+&#9500;&#9472; hooks/        # Custom hooks (useDebounce, useAuth)
+&#9500;&#9472; pages/        # Route-level screens
+&#9500;&#9472; store/        # Zustand / Redux slices
+&#9492;&#9472; types/        # Shared TypeScript DTO interfaces</pre>
+            </div>
+          </div>
+
+          <div class="code-wrap">
+            <div class="code-header">
+              <span>React + TanStack Query Pattern (Clean Production Component)</span>
+              <button class="copy-btn">Copy</button>
+            </div>
+<pre>import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { fetchOrders, createOrder } from '@/api/orders';
+
+export function OrdersPanel() {
+  const queryClient = useQueryClient();
+
+  // 1. Declarative Server State: auto-caches, deduplicates, handles loading &amp; error
+  const { data: orders, isLoading, error } = useQuery({
+    queryKey: ['orders'],
+    queryFn: fetchOrders,
+    staleTime: 30_000, // fresh for 30s before background revalidate
+  });
+
+  // 2. Mutation + Cache Invalidation: UI stays synced with Backend automatically
+  const mutation = useMutation({
+    mutationFn: createOrder,
+    onSuccess: () =&gt; queryClient.invalidateQueries({ queryKey: ['orders'] }),
+  });
+
+  if (isLoading) return &lt;OrdersSkeleton /&gt;;
+  if (error) return &lt;ErrorBanner message={error.message} /&gt;;
+  return (
+    &lt;div&gt;
+      &lt;button onClick={() =&gt; mutation.mutate({ item: 'GPU', qty: 1 })}&gt;New Order&lt;/button&gt;
+      {orders?.map(o =&gt; &lt;OrderRow key={o.id} order={o} /&gt;)}
+    &lt;/div&gt;
+  );
+}</pre>
+          </div>
+        </article>
+
+        <!-- SECTION 2.2: NEXT.JS -->
+        <article class="section-card" id="d2-s2">
+          <h3><span class="section-num">2.2</span> Next.js — Full-Stack Meta-Framework &amp; Server/Client Split <span class="badge badge-vimp">RESUME SKILL</span></h3>
+
+          <p>
+            React alone only gives you a client-side UI engine. You still have to pick a router, bundler, SSR setup, image optimizer, and API proxy. <strong>Next.js</strong> is a <em>full-stack React meta-framework</em> that owns the <strong>Server-to-Browser boundary</strong>.
+          </p>
+
+          <!-- ANIMATED DIAGRAM 4: NEXT.JS RSC BOUNDARY -->
+          <div class="diagram-box" data-diagram="diag4">
+            <div class="diagram-toolbar">
+              <div class="diagram-title">&#9883; Flow 4: Next.js App Router — Server Components (RSC) vs Client Boundary Split</div>
+              <div class="diagram-controls">
+                <button class="diag-btn" data-action="toggle-play">&#9208; Pause</button>
+                <button class="diag-btn" data-action="step-prev">&#9664; Prev</button>
+                <button class="diag-btn" data-action="step-next">Next &#9654;</button>
+                <button class="diag-btn" data-action="reset">All Nodes</button>
+              </div>
+            </div>
+            <div class="diagram-canvas-wrap">
+              <svg class="arch-svg" viewBox="0 0 1020 310" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                  <marker id="arrow4-sun" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--sunflower)" />
+                  </marker>
+                  <marker id="arrow4-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent-teal)" />
+                  </marker>
+                </defs>
+
+                <!-- Network Boundary Line -->
+                <line x1="650" y1="20" x2="650" y2="290" stroke="var(--accent-crimson)" stroke-width="2.5" stroke-dasharray="8 6" />
+                <text x="650" y="16" text-anchor="middle" class="edge-label" style="fill:var(--accent-crimson);">NETWORK BOUNDARY (HTML + RSC Payload Stream)</text>
+
+                <!-- Edges -->
+                <path class="edge-base" d="M 165 150 L 225 150" />
+                <path class="edge-flow" d="M 165 150 L 225 150" marker-end="url(#arrow4-sun)" />
+
+                <path class="edge-base" d="M 385 150 L 435 90" />
+                <path class="edge-flow" d="M 385 150 L 435 90" marker-end="url(#arrow4-sun)" />
+
+                <path class="edge-base" d="M 385 150 L 435 215" />
+                <path class="edge-flow" d="M 385 150 L 435 215" marker-end="url(#arrow4-sun)" />
+
+                <path class="edge-base" d="M 605 90 L 700 90" />
+                <path class="edge-flow-reverse" d="M 605 90 L 700 90" marker-end="url(#arrow4-teal)" />
+
+                <path class="edge-base" d="M 605 215 L 700 215" />
+                <path class="edge-flow" d="M 605 215 L 700 215" marker-end="url(#arrow4-sun)" />
+
+                <path class="edge-base" d="M 865 215 L 920 215 L 920 270 L 305 270 L 305 190" />
+                <path class="edge-flow-purple" d="M 865 215 L 920 215 L 920 270 L 305 270 L 305 190" marker-end="url(#arrow4-sun)" />
+                <text x="580" y="286" text-anchor="middle" class="edge-label">Server Actions / BFF /api/* Mutation Calls</text>
+
+                <g class="node-group" data-step="1" data-info="1. Edge Middleware (middleware.ts): Runs BEFORE route renders. Verifies session cookie/JWT, checks RBAC roles, redirects unauthenticated users at the edge.">
+                  <rect class="node-rect-alt" x="20" y="110" width="145" height="80" />
+                  <text x="92" y="140" text-anchor="middle" class="node-title">middleware.ts</text>
+                  <text x="92" y="158" text-anchor="middle" class="node-sub">Auth Guard</text>
+                  <text x="92" y="175" text-anchor="middle" class="node-sub">Redirects / Headers</text>
+                </g>
+
+                <g class="node-group" data-step="2" data-info="2. App Router Layout + Page (Server Component by Default): Runs ONLY on server. Zero JS shipped to browser! Can read DB/Django/Spring directly using secret server env vars.">
+                  <rect class="node-rect-accent" x="225" y="110" width="160" height="80" />
+                  <text x="305" y="140" text-anchor="middle" class="node-title-dark">Server Component</text>
+                  <text x="305" y="158" text-anchor="middle" class="node-sub-dark">async function Page()</text>
+                  <text x="305" y="175" text-anchor="middle" class="node-sub-dark">0KB Client JS</text>
+                </g>
+
+                <g class="node-group" data-step="3" data-info="3A. Direct Backend / DB Fetch: Server Component fetches private APIs (Spring/Django/Postgres) with secret API keys safely hidden on the server.">
+                  <rect class="node-rect" x="435" y="52" width="170" height="72" />
+                  <text x="520" y="82" text-anchor="middle" class="node-title">Server Data Fetch</text>
+                  <text x="520" y="100" text-anchor="middle" class="node-sub">Secrets Safe &bull; Suspense</text>
+                </g>
+
+                <g class="node-group" data-step="4" data-info="3B. 'use client' Boundary: Interactive leaves (Buttons, Forms, Modals, Charts) are marked 'use client'. Next.js pre-renders their HTML + sends JS bundle to hydrate.">
+                  <rect class="node-rect" x="435" y="180" width="170" height="72" />
+                  <text x="520" y="210" text-anchor="middle" class="node-title">'use client' Island</text>
+                  <text x="520" y="228" text-anchor="middle" class="node-sub">useState / onClick</text>
+                </g>
+
+                <g class="node-group" data-step="5" data-info="4A. Instant SEO HTML Stream: Browser receives rendered HTML immediately (fast LCP + Googlebot SEO) while Suspense streams slower blocks.">
+                  <rect class="node-rect-alt" x="700" y="52" width="165" height="72" />
+                  <text x="782" y="82" text-anchor="middle" class="node-title">SEO HTML Stream</text>
+                  <text x="782" y="100" text-anchor="middle" class="node-sub">Instant Paint (LCP)</text>
+                </g>
+
+                <g class="node-group" data-step="6" data-info="4B. Hydrated Client Browser: Only the 'use client' components download JS and attach React event listeners, then trigger Server Actions or /api/* BFF routes.">
+                  <rect class="node-rect-accent" x="700" y="180" width="165" height="72" />
+                  <text x="782" y="210" text-anchor="middle" class="node-title-dark">Browser Hydrated</text>
+                  <text x="782" y="228" text-anchor="middle" class="node-sub-dark">Interactive UI</text>
+                </g>
+              </svg>
+            </div>
+            <div class="diagram-inspector">
+              <span data-inspector><strong>Inspector:</strong> Click any Next.js layer to understand Server vs Client boundaries.</span>
+            </div>
+          </div>
+
+          <h4>Next.js Core Concepts You Must Explain Confidently</h4>
+          <div class="grid-2">
+            <div class="mini-card">
+              <h5>Rendering Modes (Know All 5!)</h5>
+              <ul>
+                <li><strong>CSR:</strong> Empty HTML shell, browser runs JS &amp; fetches data (standard React SPA).</li>
+                <li><strong>SSR (Dynamic):</strong> HTML generated per request on server (personalized dashboards).</li>
+                <li><strong>SSG (Static):</strong> HTML built once at build time (blogs, marketing, docs).</li>
+                <li><strong>ISR:</strong> Static page that auto-regenerates in background every N seconds (<code>revalidate: 60</code>).</li>
+                <li><strong>Streaming SSR:</strong> Sends shell immediately, streams slow widgets via <code>&lt;Suspense&gt;</code>.</li>
+              </ul>
+            </div>
+            <div class="mini-card">
+              <h5>App Router Special Files</h5>
+              <ul>
+                <li><code>app/layout.tsx</code> &rarr; Shared persistent UI shell (navbar, providers)</li>
+                <li><code>app/page.tsx</code> &rarr; Route UI (Server Component by default)</li>
+                <li><code>app/loading.tsx</code> &rarr; Automatic Suspense skeleton fallback</li>
+                <li><code>app/error.tsx</code> &rarr; Automatic React Error Boundary (<code>'use client'</code>)</li>
+                <li><code>app/api/orders/route.ts</code> &rarr; BFF HTTP endpoint (<code>GET</code>, <code>POST</code>)</li>
+                <li><code>middleware.ts</code> &rarr; Runs before requests (auth/geo/rewrite)</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <!-- SECTION 2.3: REACT VS NEXT -->
+        <article class="section-card" id="d2-s3">
+          <h3><span class="section-num">2.3</span> React.js (Vite SPA) vs Next.js — What to Use When <span class="badge badge-imp">IMP</span></h3>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Dimension</th><th>React.js (Vite SPA)</th><th>Next.js (App Router)</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><strong>Architecture</strong></td><td>100% Client-Side Bundle (static HTML + JS/CSS files).</td><td>Hybrid Server + Client (Node/Edge server + Browser bundle).</td></tr>
+                <tr><td><strong>SEO &amp; First Paint</strong></td><td>Weak out-of-the-box (blank root div until JS runs).</td><td>Best-in-class (full HTML arrives on initial response + metadata).</td></tr>
+                <tr><td><strong>Backend / Secrets</strong></td><td>Cannot store secrets; talks directly to Django/Spring/Node API via CORS.</td><td>Includes BFF (<code>route.ts</code>, Server Actions); hides secrets &amp; avoids CORS.</td></tr>
+                <tr><td><strong>Hosting Cost</strong></td><td>Dirt cheap (S3, Cloudflare Pages, Netlify, Nginx static folder).</td><td>Requires Node/Serverless/Edge runtime (Vercel, Docker, AWS ECS).</td></tr>
+                <tr><td><strong>Complexity</strong></td><td>Simple mental model (everything runs in browser).</td><td>Higher mental model (hydration mismatches, server/client boundaries, caching).</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="callout callout-sun">
+            <div class="callout-title">&#127919; Decision Rule: Which One Should You Pick?</div>
+            <ul>
+              <li><strong>Pick React + Vite SPA when:</strong> Building an authenticated internal dashboard, admin portal, SaaS tool behind a login wall, heavy interactive canvas (Figma/Excalidraw), or pairing cleanly with a dedicated Django/Spring Boot/FastAPI backend where SEO doesn't matter.</li>
+              <li><strong>Pick Next.js when:</strong> Building public-facing SaaS, e-commerce, content/marketing platforms needing Google SEO, AI streaming apps where you want a clean BFF proxy without exposing OpenAI/Gemini API keys, or when you want Frontend + API routes in one TypeScript monorepo.</li>
+            </ul>
+          </div>
+        </article>
+
+        <!-- SECTION 2.4: OTHER WEB FRAMEWORKS -->
+        <article class="section-card" id="d2-s4">
+          <h3><span class="section-num">2.4</span> Other Major Frontend Frameworks &amp; When to Use Each</h3>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Framework</th><th>Core Philosophy</th><th>Where It Dominates &amp; When to Use</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><strong>Angular</strong></td><td>Batteries-included, opinionated TypeScript framework (DI, RxJS observables, built-in Router/Forms/HTTP).</td><td>Large enterprise teams, banking, healthcare, and <strong>Spring Boot + Angular</strong> monorepos where strict conventions prevent chaos across 50+ devs.</td></tr>
+                <tr><td><strong>Vue.js / Nuxt</strong></td><td>Progressive framework with Single-File Components (<code>&lt;template&gt;</code>, <code>&lt;script setup&gt;</code>, <code>&lt;style&gt;</code>) and fine-grained Reactivity Proxies.</td><td>Fast onboarding, Laravel/Django/Ruby ecosystems, startups &amp; teams wanting React's power with cleaner template syntax.</td></tr>
+                <tr><td><strong>Svelte / SvelteKit</strong></td><td>Compiler-first! Compiles components at build time into surgical DOM updates — <em>zero Virtual DOM</em>.</td><td>Performance-critical apps, embedded widgets, IoT dashboards, solo builders who love minimal boilerplate &amp; tiny bundles.</td></tr>
+                <tr><td><strong>Astro</strong></td><td>Content-first "Islands Architecture". Ships <strong>0KB of JavaScript</strong> by default; hydrates interactive islands selectively.</td><td>Blogs, documentation sites, marketing pages, portfolios where speed = revenue.</td></tr>
+                <tr><td><strong>HTMX + Server Templates</strong><br>(Django / Thymeleaf)</td><td>HTML-over-the-wire: Backend renders HTML fragments directly; HTMX swaps them via HTML attributes (<code>hx-get</code>).</td><td>Admin CRUD apps, Django/Spring Boot monoliths where spinning up a full React build pipeline is unnecessary over-engineering!</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <!-- SECTION 2.5: NON-WEB (FLUTTER, SAPUI5, ETC.) -->
+        <article class="section-card" id="d2-s5">
+          <h3><span class="section-num">2.5</span> Other Than Web: Flutter, React Native &amp; SAP-Based Frontend <span class="badge badge-imp">IMP</span></h3>
+
+          <p>
+            Even when you leave the browser, <strong>the frontend architecture pattern stays identical</strong>: UI Tree + State Management + HTTP/Socket Client talking to Backend APIs. Only the <em>rendering target</em> and <em>UI toolkit</em> change.
+          </p>
+
+          <div class="tabs">
+            <div class="tab-bar">
+              <button class="tab-btn active" data-tab="flutter">Flutter (Mobile/Cross-Platform)</button>
+              <button class="tab-btn" data-tab="sap">SAP Frontend (SAPUI5 / Fiori / CAP)</button>
+              <button class="tab-btn" data-tab="rn">React Native &amp; Desktop (Tauri/Electron)</button>
+            </div>
+
+            <div class="tab-panel active" data-panel="flutter">
+              <h4>How Flutter Works (Different from Web &amp; React Native!)</h4>
+              <ul>
+                <li><strong>Skia / Impeller Canvas Engine:</strong> Flutter does <em>not</em> convert code into HTML or native Android/iOS OEM buttons. It owns every pixel via its own C++ graphics engine, ensuring identical 60/120fps UI on iOS, Android, Windows, macOS, and Web.</li>
+                <li><strong>3-Tree Architecture:</strong> <code>Widget Tree</code> (immutable config, like React Elements) &rarr; <code>Element Tree</code> (lifecycle/state, like Fiber) &rarr; <code>RenderObject Tree</code> (layout &amp; paint).</li>
+                <li><strong>Developer Workflow:</strong> <code>StatelessWidget</code> vs <code>StatefulWidget</code>, state management with <strong>Riverpod</strong> or <strong>BLoC</strong>, routing with <code>go_router</code>, and networking via <code>dio</code> (interceptors for JWT refresh!) talking to the exact same Django/Spring/Node REST endpoints.</li>
+              </ul>
+            </div>
+
+            <div class="tab-panel" data-panel="sap">
+              <h4>SAP-Based Frontend (SAPUI5 / OpenUI5 &amp; SAP Fiori)</h4>
+              <p>Enterprise SAP systems (S/4HANA &amp; SAP BTP / CAP) use a very structured MVC/MVVM frontend framework:</p>
+              <ul>
+                <li><strong>Core Files:</strong> <code>manifest.json</code> (app descriptor: routes, OData model URLs, i18n), <code>Component.js</code> (app entry), <code>*.view.xml</code> (declarative XML UI with Fiori controls like <code>sap.m.Table</code>), and <code>*.controller.js/ts</code> (event handlers).</li>
+                <li><strong>Data Binding &amp; OData v2/v4:</strong> Instead of raw REST JSON everywhere, SAPUI5 binds UI tables directly to <strong>OData models</strong> exposed by SAP CAP (Node/Java) or ABAP Gateway — supporting built-in <code>$filter</code>, <code>$expand</code>, <code>$select</code>, <code>$top</code>, and <code>$metadata</code> introspection.</li>
+                <li><strong>Fiori Elements:</strong> Metadata-driven UI! Backend CDS annotations (<code>@UI.LineItem</code>) automatically generate List Reports &amp; Object Pages with minimal custom JS.</li>
+                <li><strong>Connection Glue (AppRouter):</strong> In SAP BTP, <code>xs-app.json</code> + Managed AppRouter acts as the reverse-proxy BFF handling XSUAA OAuth tokens and routing <code>/odata/v4/*</code> safely to your CAP backend (or a custom React/Next.js frontend!).</li>
+              </ul>
+            </div>
+
+            <div class="tab-panel" data-panel="rn">
+              <h4>React Native &amp; Desktop Wrappers</h4>
+              <ul>
+                <li><strong>React Native (Expo):</strong> Uses React syntax (<code>&lt;View&gt;</code>, <code>&lt;Text&gt;</code>), but renders genuine native iOS UIKit / Android Views via JSI (JavaScript Interface) &amp; Fabric renderer. Great when sharing TypeScript logic &amp; React skills with a web team.</li>
+                <li><strong>Electron vs Tauri (Desktop):</strong> Electron bundles Chromium + Node.js (VS Code, Discord — larger RAM). Tauri uses the OS WebView + Rust backend (tiny 5MB installers, high security).</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <!-- ===============================================================
+           DOMAIN 3: FRONTEND, BACKEND & SYSTEM CONNECTIONS
+           =============================================================== -->
+      <section class="domain-section" id="domain-3">
+        <div class="domain-banner">
+          <div>
+            <div class="domain-label">Domain 3 &bull; Full-Stack Integration Plumbing</div>
+            <h2>Frontend &harr; Backend &amp; Component Connections</h2>
+            <p>How to open ANY codebase (Django, MERN, Spring Boot, CAP) and immediately trace how the frontend wires up to the rest of the system.</p>
+          </div>
+          <span class="badge badge-imp">IMP</span>
+        </div>
+
+        <!-- SECTION 3.1 -->
+        <article class="section-card" id="d3-s1">
+          <h3><span class="section-num">3.1</span> The 7-Piece Wiring Flow Every Developer Must Master <span class="badge badge-imp">IMP</span></h3>
+
+          <p>
+            No matter what framework is on the backend or frontend, connecting a UI button to a database row always follows these <strong>7 structural pieces</strong>. If something breaks in production, the bug is inside one of these 7 boxes:
+          </p>
+
+          <!-- ANIMATED DIAGRAM 5: 7-PIECE INTEGRATION PIPELINE -->
+          <div class="diagram-box" data-diagram="diag5">
+            <div class="diagram-toolbar">
+              <div class="diagram-title">&#128268; Flow 5: Frontend-to-Backend Wiring Pipeline (Request + 401 Refresh Loop)</div>
+              <div class="diagram-controls">
+                <button class="diag-btn" data-action="toggle-play">&#9208; Pause</button>
+                <button class="diag-btn" data-action="step-prev">&#9664; Prev</button>
+                <button class="diag-btn" data-action="step-next">Next &#9654;</button>
+                <button class="diag-btn" data-action="reset">All Nodes</button>
+              </div>
+            </div>
+            <div class="diagram-canvas-wrap">
+              <svg class="arch-svg" viewBox="0 0 1020 300" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                  <marker id="arrow5-sun" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--sunflower)" />
+                  </marker>
+                  <marker id="arrow5-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent-teal)" />
+                  </marker>
+                </defs>
+
+                <!-- Forward pipeline -->
+                <path class="edge-base" d="M 145 100 L 185 100" />
+                <path class="edge-flow" d="M 145 100 L 185 100" marker-end="url(#arrow5-sun)" />
+
+                <path class="edge-base" d="M 325 100 L 365 100" />
+                <path class="edge-flow" d="M 325 100 L 365 100" marker-end="url(#arrow5-sun)" />
+
+                <path class="edge-base" d="M 505 100 L 545 100" />
+                <path class="edge-flow" d="M 505 100 L 545 100" marker-end="url(#arrow5-sun)" />
+
+                <path class="edge-base" d="M 685 100 L 725 100" />
+                <path class="edge-flow" d="M 685 100 L 725 100" marker-end="url(#arrow5-sun)" />
+
+                <path class="edge-base" d="M 865 100 L 905 100" />
+                <path class="edge-flow" d="M 865 100 L 905 100" marker-end="url(#arrow5-sun)" />
+
+                <!-- Junction at Interceptor for 401 Refresh / DTO Transform -->
+                <circle cx="615" cy="140" r="6" fill="var(--sunflower-bright)" stroke="#171103" stroke-width="2" />
+                <path class="edge-base" d="M 950 140 L 950 225 L 255 225 L 255 140" />
+                <path class="edge-flow-reverse" d="M 950 140 L 950 225 L 255 225 L 255 140" marker-end="url(#arrow5-teal)" />
+                <text x="610" y="216" text-anchor="middle" class="edge-label">Response Return: 200 JSON (Validate Zod + Update Cache) OR 401 (Silent Refresh Token &rarr; Retry)</text>
+
+                <path class="edge-base" d="M 615 140 L 615 225" />
+                <path class="edge-flow-purple" d="M 615 140 L 615 225" />
+
+                <g class="node-group" data-step="1" data-info="1. UI Event + Form Validation: User clicks Submit. Zod/React-Hook-Form validates fields locally before touching the network; sets button to loading state.">
+                  <rect class="node-rect-accent" x="15" y="60" width="130" height="80" />
+                  <text x="80" y="92" text-anchor="middle" class="node-title-dark">1. UI + Form</text>
+                  <text x="80" y="110" text-anchor="middle" class="node-sub-dark">Zod Validate</text>
+                  <text x="80" y="126" text-anchor="middle" class="node-sub-dark">Optimistic State</text>
+                </g>
+
+                <g class="node-group" data-step="2" data-info="2. Query/Hook Layer: TanStack Query useQuery/useMutation or custom hook manages loading, error, retries, deduplication, and cache key invalidation.">
+                  <rect class="node-rect" x="185" y="60" width="140" height="80" />
+                  <text x="255" y="92" text-anchor="middle" class="node-title">2. Hook / Cache</text>
+                  <text x="255" y="110" text-anchor="middle" class="node-sub">TanStack / SWR</text>
+                  <text x="255" y="126" text-anchor="middle" class="node-sub">Loading &amp; Retry</text>
+                </g>
+
+                <g class="node-group" data-step="3" data-info="3. Typed API Service Layer: Clean functions like createOrder(dto) separated from UI. Maps backend snake_case DTOs to frontend camelCase types.">
+                  <rect class="node-rect-alt" x="365" y="60" width="140" height="80" />
+                  <text x="435" y="92" text-anchor="middle" class="node-title">3. API Service</text>
+                  <text x="435" y="110" text-anchor="middle" class="node-sub">ordersApi.ts</text>
+                  <text x="435" y="126" text-anchor="middle" class="node-sub">DTO Mapping</text>
+                </g>
+
+                <g class="node-group" data-step="4" data-info="4. HTTP Client + Interceptors: Single axios/fetch wrapper injecting Base URL (.env), Authorization Bearer/Cookie credentials, and catching 401 to refresh expired tokens.">
+                  <rect class="node-rect" x="545" y="60" width="140" height="80" />
+                  <text x="615" y="92" text-anchor="middle" class="node-title">4. Interceptor</text>
+                  <text x="615" y="110" text-anchor="middle" class="node-sub">.env BaseURL</text>
+                  <text x="615" y="126" text-anchor="middle" class="node-sub">JWT + 401 Refresh</text>
+                </g>
+
+                <g class="node-group" data-step="5" data-info="5. Dev Proxy / Prod Gateway: Vite proxy (/api -> localhost:8000) in dev, or Nginx / Next BFF / CloudFront / SAP AppRouter in prod. Solves CORS cleanly.">
+                  <rect class="node-rect-alt" x="725" y="60" width="140" height="80" />
+                  <text x="795" y="92" text-anchor="middle" class="node-title">5. Proxy / GW</text>
+                  <text x="795" y="110" text-anchor="middle" class="node-sub">Vite Proxy / Nginx</text>
+                  <text x="795" y="126" text-anchor="middle" class="node-sub">CORS &amp; Routing</text>
+                </g>
+
+                <g class="node-group" data-step="6" data-info="6. Backend Endpoint & DB: Django View / Express Route / Spring @RestController validates JWT, checks permissions, runs SQL/ORM, and returns JSON + HTTP Status.">
+                  <rect class="node-rect-accent" x="905" y="60" width="100" height="80" />
+                  <text x="955" y="92" text-anchor="middle" class="node-title-dark">6. Backend</text>
+                  <text x="955" y="110" text-anchor="middle" class="node-sub-dark">Route + ORM</text>
+                  <text x="955" y="126" text-anchor="middle" class="node-sub-dark">JSON / Status</text>
+                </g>
+              </svg>
+            </div>
+            <div class="diagram-inspector">
+              <span data-inspector><strong>Inspector:</strong> Click each block to see the exact responsibility in the wiring chain.</span>
+            </div>
+          </div>
+
+          <ol>
+            <li><strong>Environment Config (<code>.env</code>):</strong> Frontend reads <code>VITE_API_URL</code> or <code>NEXT_PUBLIC_API_URL</code> so the same build code works on localhost, staging, and production.</li>
+            <li><strong>Central HTTP Client:</strong> Never scatter raw <code>fetch("http://localhost:8000/...")</code> inside 40 UI files! Create one <code>apiClient.ts</code> with <code>baseURL</code>, <code>timeout</code>, and <code>withCredentials: true</code>.</li>
+            <li><strong>Auth &amp; Error Interceptors:</strong> Automatically attach <code>Authorization: Bearer &lt;token&gt;</code>, handle <code>401 Unauthorized</code> (call <code>/auth/refresh</code> once and retry queued requests), and show clean toasts on <code>500</code>/<code>429</code>.</li>
+            <li><strong>Service Layer + Type Contracts:</strong> Group calls by domain (<code>authService.ts</code>, <code>ordersService.ts</code>) with TypeScript interfaces matching backend serializers.</li>
+            <li><strong>UI Lifecycle States (The 4 Mandatory States):</strong> Every connected UI widget MUST handle: <strong>Loading</strong> (skeleton), <strong>Error</strong> (retry button), <strong>Empty</strong> (onboarding message), and <strong>Success</strong>.</li>
+            <li><strong>Debouncing &amp; Cancellation:</strong> Search bars must <code>debounce(300ms)</code> and pass an <code>AbortSignal</code> so stale slow responses don't overwrite newer keystrokes!</li>
+            <li><strong>Dev Proxy vs Prod Gateway:</strong> Configure <code>server.proxy</code> in <code>vite.config.ts</code> or <code>rewrites()</code> in <code>next.config.mjs</code> so browser hits same-origin <code>/api/*</code> seamlessly.</li>
+          </ol>
+        </article>
+
+        <!-- SECTION 3.2: KEY FILES X-RAY -->
+        <article class="section-card" id="d3-s2">
+          <h3><span class="section-num">3.2</span> Codebase X-Ray: Important Files to Open First <span class="badge badge-imp">IMP</span></h3>
+
+          <p>
+            When you clone a brand-new repository and need to understand how the frontend connects to the backend in 10 minutes, open these exact files in order:
+          </p>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Role / Purpose</th><th>React (Vite)</th><th>Next.js (App Router)</th><th>Flutter</th><th>SAPUI5 / CAP</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><strong>1. Dependencies &amp; Scripts</strong></td><td><code>package.json</code></td><td><code>package.json</code></td><td><code>pubspec.yaml</code></td><td><code>package.json</code></td></tr>
+                <tr><td><strong>2. Env &amp; Proxy / GW</strong></td><td><code>.env</code>, <code>vite.config.ts</code></td><td><code>.env.local</code>, <code>next.config.mjs</code></td><td><code>lib/config/env.dart</code></td><td><code>xs-app.json</code>, <code>ui5.yaml</code></td></tr>
+                <tr><td><strong>3. App Entry &amp; Providers</strong></td><td><code>index.html</code>, <code>src/main.tsx</code></td><td><code>app/layout.tsx</code></td><td><code>lib/main.dart</code></td><td><code>webapp/Component.js</code>, <code>manifest.json</code></td></tr>
+                <tr><td><strong>4. Routing Map</strong></td><td><code>src/App.tsx</code> or <code>router.tsx</code></td><td><code>src/app/**/page.tsx</code></td><td><code>lib/router/app_router.dart</code></td><td><code>manifest.json</code> (<code>sap.ui5.routing</code>)</td></tr>
+                <tr><td><strong>5. Auth Guard</strong></td><td><code>ProtectedRoute.tsx</code></td><td><code>middleware.ts</code></td><td><code>redirect:</code> in GoRouter</td><td>AppRouter XSUAA + <code>xs-security.json</code></td></tr>
+                <tr><td><strong>6. Network / Endpoints</strong></td><td><code>src/api/client.ts</code></td><td><code>app/api/*/route.ts</code> + <code>lib/api.ts</code></td><td><code>lib/core/dio_client.dart</code></td><td><code>manifest.json</code> OData <code>dataSources</code></td></tr>
+                <tr><td><strong>7. State &amp; Schemas</strong></td><td><code>src/store/</code>, <code>src/types/</code></td><td><code>src/actions/</code>, <code>src/types/</code></td><td><code>lib/providers/</code>, <code>models/</code></td><td><code>model/models.js</code>, CDS <code>schema.cds</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <!-- SECTION 3.3: THE ENDPOINTS DOUBT -->
+        <article class="section-card" id="d3-s3">
+          <h3><span class="section-num">3.3</span> The Endpoints Doubt Solved! (Backend vs Frontend Roles) <span class="badge badge-vimp">V.IMP</span></h3>
+
+          <div class="callout callout-sun">
+            <div class="callout-title">&#128165; Direct Answer to Your Doubt</div>
+            <p>
+              <strong>Yes — real API endpoints (business logic, SQL queries, auth verification) are ALWAYS created and owned by the Backend</strong> (Django, Express/Node, Spring Boot, FastAPI, SAP CAP).<br>
+              <em>Exception:</em> Next.js <code>app/api/*/route.ts</code> or Server Actions — even though they live inside the Next.js repo, they run <strong>on the server</strong> as a BFF (Backend-for-Frontend) layer, NOT inside the user's browser!
+            </p>
+          </div>
+
+          <h4>So Why Do We Need Frontend, and What Is Frontend's Role in Endpoints?</h4>
+          <div class="grid-2">
+            <div class="mini-card">
+              <h5>What Backend Does with an Endpoint</h5>
+              <ul>
+                <li>Defines the route &amp; HTTP verb (<code>POST /api/v1/orders</code>)</li>
+                <li>Verifies identity (JWT / Session) &amp; permissions (RBAC)</li>
+                <li>Validates business rules (is stock &gt; 0? is price untouched?)</li>
+                <li>Reads/writes Database &amp; emits Queue events</li>
+                <li>Returns structured JSON + HTTP status code (<code>201</code>, <code>400</code>, <code>401</code>, <code>404</code>)</li>
+              </ul>
+            </div>
+            <div class="mini-card">
+              <h5>What Frontend Does with That Same Endpoint</h5>
+              <ul>
+                <li><strong>1. Consumer &amp; Builder:</strong> Constructs the exact URL, query params (<code>?page=2&amp;sort=desc</code>), headers, and JSON body.</li>
+                <li><strong>2. Orchestrator:</strong> Fires parallel requests (<code>Promise.all</code>), paginates, infinite-scrolls, and debounces so UI doesn't spam the backend.</li>
+                <li><strong>3. Contract Enforcer:</strong> Shares TypeScript/Zod DTOs so frontend catches mismatched fields immediately.</li>
+                <li><strong>4. Cache &amp; Optimistic Illusionist:</strong> Caches results, shows instant optimistic updates, and rolls back if backend returns <code>400/500</code>.</li>
+                <li><strong>5. Security &amp; UX Translator:</strong> Turns raw HTTP <code>422/403/500</code> errors into human-friendly inline form errors &amp; redirects.</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="callout callout-warn">
+            <div class="callout-title">&#9888; Golden Security Rule: Browser Code is 100% Public!</div>
+            Anything shipped to the browser (React/Vite/Vue/Angular JS bundles) can be opened in Chrome DevTools &rarr; Network / Sources by any user. <strong>Never trust frontend validation as security</strong> (users can bypass your UI and curl your backend endpoint directly!), and <strong>never put private API keys or DB credentials in frontend env vars</strong> (<code>VITE_*</code>, <code>NEXT_PUBLIC_*</code>).
+          </div>
+
+          <h4>See the Exact Same Endpoint <code>GET /api/orders</code> Across Stacks</h4>
+          <div class="tabs">
+            <div class="tab-bar">
+              <button class="tab-btn active" data-tab="ep-django">Django (Python BE)</button>
+              <button class="tab-btn" data-tab="ep-node">Node / Express (MERN BE)</button>
+              <button class="tab-btn" data-tab="ep-spring">Spring Boot (Java BE)</button>
+              <button class="tab-btn" data-tab="ep-fe">Frontend Consumer (React / Next / Flutter)</button>
+            </div>
+
+            <div class="tab-panel active" data-panel="ep-django">
+              <div class="code-wrap">
+                <div class="code-header"><span>urls.py + views.py (Backend creates &amp; protects the endpoint)</span><button class="copy-btn">Copy</button></div>
+<pre># urls.py
+path("api/orders/", OrderListCreateView.as_view())
+
+# views.py (Django REST Framework)
+class OrderListCreateView(APIView):
+    permission_classes = [IsAuthenticated]
+    def get(self, request):
+        orders = Order.objects.filter(user=request.user).order_by("-created_at")
+        return Response(OrderSerializer(orders, many=True).data, status=200)</pre>
+              </div>
+            </div>
+
+            <div class="tab-panel" data-panel="ep-node">
+              <div class="code-wrap">
+                <div class="code-header"><span>routes/orders.ts (Express Backend)</span><button class="copy-btn">Copy</button></div>
+<pre>router.get('/api/orders', requireAuth, async (req, res) =&gt; {
+  const orders = await prisma.order.findMany({
+    where: { userId: req.user.id },
+    orderBy: { createdAt: 'desc' },
+  });
+  res.status(200).json(orders);
+});</pre>
+              </div>
+            </div>
+
+            <div class="tab-panel" data-panel="ep-spring">
+              <div class="code-wrap">
+                <div class="code-header"><span>OrderController.java (Spring Boot Backend)</span><button class="copy-btn">Copy</button></div>
+<pre>@RestController
+@RequestMapping("/api/orders")
+public class OrderController {
+    @GetMapping
+    public ResponseEntity&lt;List&lt;OrderDto&gt;&gt; getMyOrders(@AuthenticationPrincipal User user) {
+        return ResponseEntity.ok(orderService.findByUser(user.getId()));
+    }
+}</pre>
+              </div>
+            </div>
+
+            <div class="tab-panel" data-panel="ep-fe">
+              <div class="code-wrap">
+                <div class="code-header"><span>Frontend API Client (Works identically against Django, Node, OR Spring!)</span><button class="copy-btn">Copy</button></div>
+<pre>// src/api/client.ts (Frontend NEVER touches DB — it calls the HTTP contract)
+import axios from 'axios';
+
+export const api = axios.create({
+  baseURL: import.meta.env.VITE_API_URL, // e.g. "/api" via Vite proxy
+  withCredentials: true,
+});
+
+// src/api/orders.ts
+export interface OrderDto { id: string; item: string; total: number; status: string; }
+export const fetchOrders = async (): Promise&lt;OrderDto[]&gt; =&gt; {
+  const { data } = await api.get&lt;OrderDto[]&gt;('/orders');
+  return data;
+};</pre>
+              </div>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <!-- ===============================================================
+           DOMAIN 4: AI-ERA REALITY & FULL-STACK SURVIVAL PLAYBOOK [Y.W]
+           =============================================================== -->
+      <section class="domain-section" id="domain-4">
+        <div class="domain-banner">
+          <div>
+            <div class="domain-label">Domain 4 &bull; Reality Check &amp; Career Strategy</div>
+            <h2>The AI-Era Reality: Claude Code, Job Market &amp; Full-Stack Mastery</h2>
+            <p>Why "pure CSS/JSX coding" disappeared, why deep frontend systems knowledge is MORE valuable than ever, and how you position yourself to win.</p>
+          </div>
+          <span class="badge badge-yw">Y.W</span>
+        </div>
+
+        <!-- SECTION 4.1 -->
+        <article class="section-card" id="d4-s1">
+          <h3><span class="section-num">4.1</span> The Honest Truth: Claude Code &amp; The Frontend Job Market</h3>
+
+          <p>
+            Your observation is dead-on: <strong>writing boilerplate React components, Tailwind layouts, and CRUD forms is now largely solved by AI coding agents</strong> (Claude Code, Cursor, Gemini, Copilot). Roles whose only job was <em>"convert this Figma screen into HTML/CSS/React"</em> have shrunk dramatically.
+          </p>
+          <p>
+            <strong>What replaced them?</strong> Companies now hire <strong>Full-Stack / Product Engineers</strong> who own the <em>entire vertical slice</em>: Database schema &rarr; Backend endpoint &rarr; Auth &amp; Security boundary &rarr; Frontend state/caching &rarr; Streaming/Realtime UX &rarr; Production observability.
+          </p>
+
+          <div class="grid-2">
+            <div class="mini-card">
+              <h5>What AI Agents Do Effortlessly</h5>
+              <ul>
+                <li>Generating Tailwind UI cards, tables, modals, and responsive grids</li>
+                <li>Writing boilerplate TypeScript interfaces and form JSX</li>
+                <li>Translating a well-defined OpenAPI spec into React Query hooks</li>
+                <li>Refactoring class components or adding unit test skeletons</li>
+              </ul>
+            </div>
+            <div class="mini-card">
+              <h5>Where AI Agents Fail (And YOU Are Paid!)</h5>
+              <ul>
+                <li><strong>Silent Architecture Bugs:</strong> <code>useEffect</code> infinite fetch loops, stale closures, hydration mismatches in Next.js.</li>
+                <li><strong>Security Boundary Leaks:</strong> Accidentally putting secrets in <code>NEXT_PUBLIC_*</code> or trusting client validation.</li>
+                <li><strong>Cross-Layer Debugging:</strong> Is the bug CORS? Nginx stripping a header? Token refresh race condition? Stale CDN cache?</li>
+                <li><strong>System Ownership:</strong> Deciding <em>where</em> state lives, what runs on Server vs Client, and keeping latency low.</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <!-- SECTION 4.2 -->
+        <article class="section-card" id="d4-s2">
+          <h3><span class="section-num">4.2</span> [Y.W] The Full-Stack Developer Playbook in the AI Era</h3>
+
+          <div class="callout callout-sun">
+            <div class="callout-title">&#127775; Rule #1: You Cannot Review or Direct What You Don't Understand</div>
+            When Claude Code generates 400 lines of Next.js code, a junior developer blindly clicks <em>Accept</em> and gets trapped in a 3-hour bug loop. An engineer who understands <strong>RSC boundaries, HTTP caching, Event Loop, and API interceptors</strong> spots the flaw in 10 seconds and prompts the exact fix.
+          </div>
+
+          <h4>How to Upgrade Your Resume &amp; Engineering Workflow</h4>
+          <ul>
+            <li><strong>Reframe React &amp; Next.js on Your Resume:</strong> Don't write <em>"Built responsive UI pages in React and Next.js."</em> Write <em>"Architected full-stack flows in Next.js App Router with Server Components, BFF API proxies, SSE streaming, optimistic TanStack Query caching, and RBAC route guards."</em></li>
+            <li><strong>Master Chrome DevTools (Your #1 Superpower):</strong> 80% of full-stack debugging happens in 3 tabs:
+              <strong>Network</strong> (inspect status codes, preflight <code>OPTIONS</code>, request headers, payload, waterfall latency),
+              <strong>Application</strong> (inspect Cookies, LocalStorage, Service Workers), and
+              <strong>Performance / React DevTools</strong> (catch unnecessary re-renders &amp; layout shifts).
+            </li>
+            <li><strong>Prompt AI with Contracts, Not Vague Wishes:</strong> Before asking Claude Code to build a feature, give it: (1) the Backend Endpoint URL &amp; JSON response shape, (2) Auth mechanism (Cookie vs Bearer), (3) Where state lives (URL vs Server vs TanStack Query), and (4) Error/Loading states required.</li>
+            <li><strong>Learn One Level Deeper Than Frameworks:</strong> Frameworks change every 3 years; <strong>HTTP, DNS, TLS, Browser Rendering, State Machines, and Security Boundaries</strong> haven't changed in 20 years.</li>
+          </ul>
+        </article>
+
+        <!-- SECTION 4.3: INTERACTIVE CHECKLIST -->
+        <article class="section-card" id="d4-s3">
+          <h3><span class="section-num">4.3</span> [Y.W] The 10-Point "Any Codebase" Mastery Checklist</h3>
+          <p>Click items as you verify them on your next project (your progress auto-saves in your browser):</p>
+
+          <div id="checklistContainer">
+            <label class="checklist-item"><input type="checkbox" data-check="c1"><div><strong>1. Locate the Entry &amp; Router:</strong> Found <code>main.tsx</code> / <code>app/layout.tsx</code> / <code>manifest.json</code> and mapped every route.</div></label>
+            <label class="checklist-item"><input type="checkbox" data-check="c2"><div><strong>2. Verify Env &amp; Proxy Config:</strong> Checked <code>.env*</code> and <code>vite.config.ts</code> / <code>next.config.*</code> / <code>xs-app.json</code> to see where <code>/api</code> points.</div></label>
+            <label class="checklist-item"><input type="checkbox" data-check="c3"><div><strong>3. Audit Secret Exposure:</strong> Confirmed zero private keys exist in <code>VITE_*</code> or <code>NEXT_PUBLIC_*</code> variables.</div></label>
+            <label class="checklist-item"><input type="checkbox" data-check="c4"><div><strong>4. Trace Auth Plumbing:</strong> Checked whether auth uses <code>HttpOnly</code> Cookies or <code>Bearer</code> JWT + how <code>401</code> refresh works.</div></label>
+            <label class="checklist-item"><input type="checkbox" data-check="c5"><div><strong>5. Inspect Central HTTP Client:</strong> Found the single <code>axios</code>/<code>fetch</code> wrapper and verified error handling &amp; timeouts.</div></label>
+            <label class="checklist-item"><input type="checkbox" data-check="c6"><div><strong>6. Separate Server vs UI State:</strong> Confirmed API data uses Query Cache (TanStack/SWR/RSC) rather than tangled <code>useEffect</code> spaghetti.</div></label>
+            <label class="checklist-item"><input type="checkbox" data-check="c7"><div><strong>7. Check All 4 UI States:</strong> Every API-connected screen handles Loading, Error, Empty, and Success cleanly.</div></label>
+            <label class="checklist-item"><input type="checkbox" data-check="c8"><div><strong>8. Inspect Network Tab Waterfall:</strong> Verified no accidental N+1 request waterfalls or duplicate fetches on mount.</div></label>
+            <label class="checklist-item"><input type="checkbox" data-check="c9"><div><strong>9. Validate CORS &amp; Prod Gateway:</strong> Confirmed production Nginx/CloudFront/API Gateway headers match local dev proxy behavior.</div></label>
+            <label class="checklist-item"><input type="checkbox" data-check="c10"><div><strong>10. Check Security &amp; Web Vitals:</strong> Verified no unsafe HTML injection, proper CSP, and healthy LCP/INP/CLS scores.</div></label>
+          </div>
+        </article>
+      </section>
+
+      <footer class="footer">
+        <strong>Frontend Mastery Field Guide</strong> &bull; Hard Sunflower &amp; Cream Edition &bull; Built as a self-contained offline-ready reference for Chrome &amp; any modern browser.
+      </footer>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      // 1. Theme Toggle (Light Cream/Sunflower <-> Dark Espresso/Sunflower)
+      const root = document.documentElement;
+      const themeBtn = document.getElementById('themeToggle');
+      const savedTheme = localStorage.getItem('fe-mastery-theme') || 'light';
+      applyTheme(savedTheme);
+
+      function applyTheme(theme) {
+        root.setAttribute('data-theme', theme);
+        localStorage.setItem('fe-mastery-theme', theme);
+        themeBtn.innerHTML = theme === 'dark' ? '&#9728; Cream Mode' : '&#127769; Dark Mode';
+      }
+
+      themeBtn.addEventListener('click', () => {
+        const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+        applyTheme(next);
+      });
+
+      // 2. Mobile Sidebar Drawer
+      const sidebar = document.getElementById('sidebar');
+      const menuToggle = document.getElementById('menuToggle');
+      menuToggle.addEventListener('click', () => sidebar.classList.toggle('open'));
+      sidebar.querySelectorAll('a').forEach(link => {
+        link.addEventListener('click', () => sidebar.classList.remove('open'));
+      });
+
+      // 3. Reading Progress Bar & Active TOC Highlight
+      const progress = document.getElementById('reading-progress');
+      const tocLinks = Array.from(document.querySelectorAll('.toc-link'));
+      const sections = tocLinks.map(l => document.querySelector(l.getAttribute('href'))).filter(Boolean);
+
+      window.addEventListener('scroll', () => {
+        const docH = document.documentElement.scrollHeight - window.innerHeight;
+        const pct = docH > 0 ? Math.min(100, (window.scrollY / docH) * 100) : 0;
+        progress.style.width = pct + '%';
+
+        let currentId = '';
+        for (const sec of sections) {
+          if (sec.getBoundingClientRect().top <= 130) currentId = sec.id;
+        }
+        tocLinks.forEach(l => {
+          l.classList.toggle('active', l.getAttribute('href') === '#' + currentId);
+        });
+      }, { passive: true });
+
+      // 4. Interactive Diagrams (Play/Pause, Node Click Inspector, Step-by-Step Hop)
+      document.querySelectorAll('.diagram-box').forEach(box => {
+        const nodes = Array.from(box.querySelectorAll('.node-group'))
+          .sort((a, b) => Number(a.dataset.step) - Number(b.dataset.step));
+        const inspector = box.querySelector('[data-inspector]');
+        const playBtn = box.querySelector('[data-action="toggle-play"]');
+        let currentStep = 0;
+
+        function highlightStep(stepIndex) {
+          currentStep = stepIndex;
+          if (stepIndex === 0) {
+            nodes.forEach(n => n.classList.remove('dimmed', 'highlighted'));
+            inspector.innerHTML = '<strong>Inspector:</strong> Showing all nodes. Click any node or press <em>Next Hop</em> to trace step-by-step.';
+            return;
+          }
+          nodes.forEach((n, idx) => {
+            const match = (idx + 1) === stepIndex;
+            n.classList.toggle('highlighted', match);
+            n.classList.toggle('dimmed', !match);
+            if (match) {
+              inspector.innerHTML = '<strong>Active Hop (' + stepIndex + '/' + nodes.length + '):</strong> ' + n.dataset.info;
+            }
+          });
+        }
+
+        nodes.forEach((n, idx) => {
+          n.addEventListener('click', () => highlightStep(idx + 1));
+        });
+
+        box.querySelector('[data-action="toggle-play"]').addEventListener('click', () => {
+          const paused = box.classList.toggle('paused');
+          playBtn.innerHTML = paused ? '&#9654; Play' : '&#9208; Pause';
+        });
+
+        box.querySelector('[data-action="step-next"]').addEventListener('click', () => {
+          const next = currentStep >= nodes.length ? 1 : currentStep + 1;
+          highlightStep(next);
+        });
+
+        box.querySelector('[data-action="step-prev"]').addEventListener('click', () => {
+          const prev = currentStep <= 1 ? nodes.length : currentStep - 1;
+          highlightStep(prev);
+        });
+
+        box.querySelector('[data-action="reset"]').addEventListener('click', () => highlightStep(0));
+      });
+
+      // 5. Interactive Tabs
+      document.querySelectorAll('.tabs').forEach(tabBox => {
+        const btns = tabBox.querySelectorAll('.tab-btn');
+        const panels = tabBox.querySelectorAll('.tab-panel');
+        btns.forEach(btn => {
+          btn.addEventListener('click', () => {
+            const target = btn.dataset.tab;
+            btns.forEach(b => b.classList.toggle('active', b === btn));
+            panels.forEach(p => p.classList.toggle('active', p.dataset.panel === target));
+          });
+        });
+      });
+
+      // 6. Copy Code Buttons
+      document.querySelectorAll('.copy-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const code = btn.closest('.code-wrap').querySelector('pre').innerText;
+          navigator.clipboard.writeText(code).then(() => {
+            const orig = btn.innerText;
+            btn.innerText = 'Copied!';
+            setTimeout(() => { btn.innerText = orig; }, 1400);
+          });
+        });
+      });
+
+      // 7. Live Search / Filter
+      const searchInput = document.getElementById('searchInput');
+      const cards = Array.from(document.querySelectorAll('.section-card'));
+      searchInput.addEventListener('input', () => {
+        const q = searchInput.value.trim().toLowerCase();
+        cards.forEach(card => {
+          const match = !q || card.innerText.toLowerCase().includes(q);
+          card.classList.toggle('search-hidden', !match);
+        });
+      });
+
+      // 8. Persistent Checklist
+      const checkState = JSON.parse(localStorage.getItem('fe-mastery-checks') || '{}');
+      document.querySelectorAll('[data-check]').forEach(cb => {
+        const key = cb.dataset.check;
+        const item = cb.closest('.checklist-item');
+        if (checkState[key]) {
+          cb.checked = true;
+          item.classList.add('checked');
+        }
+        cb.addEventListener('change', () => {
+          checkState[key] = cb.checked;
+          item.classList.toggle('checked', cb.checked);
+          localStorage.setItem('fe-mastery-checks', JSON.stringify(checkState));
+        });
+      });
+
+      // 9. Save / Download Standalone .HTML Copy
+      document.getElementById('downloadBtn').addEventListener('click', () => {
+        const htmlContent = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+        const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'frontend-mastery-notes.html';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      });
+    })();
+  </script>
+</body>
+</html>
