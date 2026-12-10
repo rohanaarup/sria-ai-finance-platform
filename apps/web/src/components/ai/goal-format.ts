@@ -15,6 +15,7 @@ const TASK_LABELS: Record<TaskType, string> = {
   explain_metric: 'Explain a metric',
   modify_dashboard: 'Modify the dashboard',
   unsupported: 'Not supported',
+  general_chat: 'Conversation',
 };
 
 export function taskLabel(t: TaskType): string {

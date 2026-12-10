@@ -17,7 +17,8 @@ export const TaskTypeEnum = z.enum([
   'analyze_variance',   // explain why a metric changed between periods
   'explain_metric',     // explain what a metric means / how it is calculated
   'modify_dashboard',   // change an existing dashboard (filters, metrics, layout)
-  'unsupported'         // outside scope, unsafe, or not a finance request
+  'unsupported',        // outside scope, unsafe, or not a finance request
+  'general_chat'        // set by CODE only (never by the model): a greeting or harmless non-finance conversation answered without tools or SAP data
 ]);
 export type TaskType = z.infer<typeof TaskTypeEnum>;
 

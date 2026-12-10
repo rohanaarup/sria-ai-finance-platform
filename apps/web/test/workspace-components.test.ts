@@ -101,6 +101,15 @@ describe('G2-09 Workspace Formatting, Honest Banners, Visibility & Virtualizatio
     assert.equal(fullReopened.showSyntheticBanner, true);
     assert.equal(fullReopened.showStaleBanner, true);
 
+    const conversation = deriveHonestRunBanner(
+      makeRun('rc', 'COMPLETED', { completionQuality: 'CONVERSATION', finalAnswer: 'Hi! I am SRIA.' }),
+      sys,
+      false
+    );
+    assert.equal(conversation.tone, 'info');
+    assert.equal(conversation.headline, 'Conversation');
+    assert.match(conversation.detail, /no SAP data/i);
+
     const caveats = deriveHonestRunBanner(
       makeRun('r2', 'COMPLETED', { completionQuality: 'WITH_CAVEATS' }),
       sys,
@@ -152,6 +161,7 @@ describe('G2-09 Workspace Formatting, Honest Banners, Visibility & Virtualizatio
     assert.equal(deriveBotMood(makeRun('w', 'AWAITING_APPROVAL')), 'awaiting');
     assert.equal(deriveBotMood(makeRun('c', 'COMPLETED')), 'verified');
     assert.equal(deriveBotMood(makeRun('d', 'COMPLETED', { completionQuality: 'DECLINED' })), 'idle');
+    assert.equal(deriveBotMood(makeRun('v', 'COMPLETED', { completionQuality: 'CONVERSATION' })), 'idle');
     assert.equal(deriveBotMood(makeRun('x', 'FAILED')), 'error');
     assert.match(getBotMoodLabel('verified'), /Verified/);
   });

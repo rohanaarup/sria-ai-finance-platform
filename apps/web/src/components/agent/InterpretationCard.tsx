@@ -16,6 +16,7 @@ const TASK_LABELS: Record<string, string> = {
   explain_metric: 'Explain Metric',
   modify_dashboard: 'Modify Dashboard',
   unsupported: 'Unsupported Request',
+  general_chat: 'Conversation',
 };
 
 export const InterpretationCard: React.FC<InterpretationCardProps> = ({

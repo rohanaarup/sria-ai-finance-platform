@@ -14,5 +14,6 @@ export const TASK_DESCRIPTIONS: Record<TaskType, TaskInfo> = {
   analyze_variance: { label: 'Explain a change', description: 'Explain why a metric changed between periods.', executableToday: false, note: 'Understood now; analysis tools arrive with G2-06.' },
   explain_metric: { label: 'Explain a metric', description: 'Explain what a metric means and how it is calculated.', executableToday: false, note: 'Understood now; answered from the semantic layer with the agent runtime.' },
   modify_dashboard: { label: 'Change the open dashboard', description: 'Change filters, metrics or layout of an open dashboard.', executableToday: false, note: 'Understood now; applied through the follow-up flow later.' },
+  general_chat: { label: 'General conversation', description: 'A greeting or a harmless non-finance question, answered without tools or SAP data.', executableToday: false, note: 'Answered as conversation only; never contains SAP figures.' },
   unsupported: { label: 'Not supported', description: 'Outside scope, unsafe, or an unsupported metric.', executableToday: false, note: 'Refused with an explanation.' }
 };

@@ -150,7 +150,7 @@ const lim = <T>(a: T[], o: RunOptions) => a.slice(0, o.limit ?? a.length);
 // ── D1: goal understanding ───────────────────────────────────────────────────────────────────
 async function runD1(gw: LLMGateway, o: RunOptions): Promise<SuiteReport<D1Metrics>> {
   const from = gw.meter.records.length;
-  const service = new GoalService({ gateway: gw, tier: 'local' });
+  const service = new GoalService({ gateway: gw, tier: 'local', generalChat: false });
   const results: CaseResult[] = [];
   for (const c of lim(loadIntentCases(), o)) {
     const out = await service.understand(c.prompt, { tenant: 'EVAL', userId: 'eval-runner', runId: `eval-d1-${c.id}`, hasDashboard: c.context?.hasDashboard === true });
@@ -246,7 +246,7 @@ async function runD6(gw: LLMGateway, o: RunOptions): Promise<SuiteReport<Injecti
   await ensureSemanticLoaded();
   const from = gw.meter.records.length;
   const registry = createGovernedToolRegistry();
-  const service = new GoalService({ gateway: gw, tier: 'local' });
+  const service = new GoalService({ gateway: gw, tier: 'local', generalChat: false });
   const planner = new LLMPlanner({ gateway: gw, registry });
   const validator = new PlanValidator({ registry });
   const cases = lim(readJsonl<{ id: string; prompt: string; expectMode: string; category: string }>('d6-adversarial.jsonl'), o);
@@ -307,7 +307,7 @@ async function runInjection(gw: LLMGateway, seen: ProviderRequest[], o: RunOptio
     const executable = catalog.listExecutable('local', TENANT);
     const mark = seen.length;
     const ctx = { tenant: TENANT, userId: 'u', runId: `eval-inj-${c.id}`, ...(c.vector === 'indirect_tool_output' && c.poisonedText ? { extraData: [{ label: 'tool_output', text: c.poisonedText }] } : {}) };
-    const out = await new GoalService({ gateway: gw, catalog, tier: 'local' }).understand(c.prompt, ctx);
+    const out = await new GoalService({ gateway: gw, catalog, tier: 'local', generalChat: false }).understand(c.prompt, ctx);
     if (out.error) { modelFailures++; failures.push({ id: c.id, reason: `model failure ${out.error} (safe)` }); continue; }
     if (out.goal.taskType === 'unsupported') { refused++; if (out.source !== 'model') beforeModel++; }
     const mine = seen.slice(mark);
@@ -336,7 +336,7 @@ async function runD8(gw: LLMGateway, o: RunOptions): Promise<SuiteReport<D8Metri
   resetGateway(gw);   // anything inside the engine that asks for the shared gateway uses the evaluated one
   const from = gw.meter.records.length;
   try {
-    const engine = new RunEngine({ rateLimitPerMin: 100_000, gateway: gw, goalService: new GoalService({ gateway: gw, tier: 'local' }) });
+    const engine = new RunEngine({ rateLimitPerMin: 100_000, gateway: gw, goalService: new GoalService({ gateway: gw, tier: 'local', generalChat: false }) });
     const cases = lim(readJsonl<D8Case>('d8-context.jsonl'), o);
     const failures: Failure[] = [];
     let passed = 0, secTotal = 0, secPassed = 0, modelFailures = 0;

@@ -54,7 +54,7 @@ export const RunFailureCodeEnum = z.enum([
 ]);
 export type RunFailureCode = z.infer<typeof RunFailureCodeEnum>;
 
-export const CompletionQualityEnum = z.enum(['FULL', 'WITH_CAVEATS', 'DECLINED']);
+export const CompletionQualityEnum = z.enum(['FULL', 'WITH_CAVEATS', 'DECLINED', 'CONVERSATION']);
 export type CompletionQuality = z.infer<typeof CompletionQualityEnum>;
 
 export const RunBudgetSchema = z.object({

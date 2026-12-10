@@ -66,6 +66,15 @@ The planner and goal understanding can run on a live model, but only behind the 
 
 **Audit.** Each model call writes one `ModelCalls` row (ids, hashes, tokens, latency, estimated cost, outcome; never text). The run's events and audit records tie the run to those rows by run id.
 
+## Conversation path (G2-16b)
+
+A finance assistant must also cope with "hello" and "how do I cook rice?". Two layers, both **outside** the plan/tool/SAP-data path:
+
+1. **Fast path (no model).** `GoalService` runs `matchSmallTalk` after the input checks and the injection guard. A short, plainly social message (greeting, thanks, goodbye, "what can you do") gets a fixed template reply. No model call, no tokens, no plan. A message that also contains a request word ("hello, show revenue for 1000") is not small talk and goes to the normal flow.
+2. **General conversation (live model only).** When the goal model says "not a finance request", nothing safety-related stopped it (the neutral safety refusal is never turned into a chat reply), the gateway is **live** and `AI_GENERAL_CHAT` allows it (default on for mock/local, off for pilot/production), `GoalService` makes ONE more model call with its own prompt (`general-chat.v1.md`): no tools, no catalog, no SAP data, redaction still applied. The model may answer `[[DECLINE]]` for anything about the company's own data, forecasts, rule changes or harmful content. A reply that is empty, declined, contains a redaction placeholder, leaks the prompt or looks like company figures is dropped. Any failure falls back to the ordinary honest decline, so the path is never worse than before.
+
+The goal then has `taskType: general_chat` (set by code only; a model that proposes it is treated as "not finance"). The run finishes with `completionQuality: CONVERSATION`, no plan and no steps. The UI shows a plain reply labelled "General answer, not taken from your SAP data and not verified" when a model wrote it; a template reply shows no such note. Mock and replay modes never make the chat call (a keyword mock cannot chat). General answers never carry verified numbers: figures come only from the deterministic finance path.
+
 ## Observability (`AgentTracer`)
 Every run opens hierarchical OpenTelemetry-compatible spans (`run -> step -> tool | model`) tracked in `apps/cap/srv/agent/runtime/telemetry.ts` alongside `AuditEvents` records (`AGENT_RUN_STARTED`, `AGENT_RUN_AWAITING_USER`, `AGENT_RUN_COMPLETED`, `AGENT_RUN_CANCELLED`, `AGENT_RUN_FAILED`, `AGENT_RUN_INTERRUPTED`, `AGENT_RUN_RESUMED`).
 

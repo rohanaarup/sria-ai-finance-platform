@@ -157,6 +157,9 @@ export const ConversationCanvas: React.FC<ConversationCanvasProps> = ({
   const spec = run?.dashboardSpec as DashboardSpec | null | undefined;
 
   const isFollowUpReady = Boolean(run && run.state === 'COMPLETED');
+  /** G2-16b: a greeting or general question: shown as a plain reply, without the finance task header or intent card */
+  const isConversation = run?.completionQuality === 'CONVERSATION';
+  const conversationUsedModel = (run?.modelInfo?.tokens ?? 0) > 0;
 
   const submitChat = (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -392,6 +395,7 @@ export const ConversationCanvas: React.FC<ConversationCanvasProps> = ({
 
                 <div className="sria-chat-bot-turn__body">
                   {/* Task Metadata & Honest State Banner */}
+                  {!isConversation && (
                   <section
                     data-testid="current-task-header"
                     data-run-id={run.runId}
@@ -527,8 +531,9 @@ export const ConversationCanvas: React.FC<ConversationCanvasProps> = ({
                       </div>
                     )}
                   </section>
+                  )}
 
-                  {run.goal && (
+                  {run.goal && !isConversation && (
                     <InterpretationCard
                       goal={run.goal}
                       state={run.state}
@@ -582,11 +587,16 @@ export const ConversationCanvas: React.FC<ConversationCanvasProps> = ({
                       }}
                     >
                       <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 5 }}>
-                        AGENT SRIA · Verified Answer
+                        {isConversation ? 'AGENT SRIA' : 'AGENT SRIA · Verified Answer'}
                       </div>
                       <p style={{ margin: 0, fontSize: 13.5, lineHeight: 1.55, color: 'var(--text-primary)' }}>
                         {run.finalAnswer}
                       </p>
+                      {isConversation && conversationUsedModel && (
+                        <p data-testid="conversation-note" style={{ margin: '8px 0 0 0', fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                          General answer from the language model. Not taken from your SAP data and not verified.
+                        </p>
+                      )}
                     </section>
                   )}
 

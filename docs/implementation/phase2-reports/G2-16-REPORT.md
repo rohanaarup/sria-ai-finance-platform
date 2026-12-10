@@ -155,3 +155,21 @@ Conclusions
 - **Planning on a smaller model (qwen2.5:3b, 3 D2 cases):** 1 of 3 calls completed within 120 s, the other 2 timed out; the one completed plan was rejected by the validator (missing required tool), which is the validator working as designed. Plan quality remains NOT measured. The machine has no GPU; a faster host or a hosted model is needed to measure planning.
 - Full-dataset live run, human judgement (G-LLM-1/2), tool-calling comparison: still PENDING.
 - Acceptance criteria that need real planning, and the full live evaluation, stay open. G2-16 is **built and partly verified live; not complete**.
+
+---
+
+## Addendum 2, 2026-12-10: conversation path (G2-16b, ADR-028)
+
+Built: a fixed fast path for greetings / thanks / goodbye / "what can you do" (no model call), and, on a live model only, one guarded general-conversation reply for messages the goal model calls "not finance" (no tools, no SAP data, redaction on, `[[DECLINE]]` escape, post-checks, any failure falls back to the old decline). New task type `general_chat` (code-set only), new completion quality `CONVERSATION`, flag `AI_GENERAL_CHAT` (default on for mock/local, off for pilot/production), UI shows a plain reply with a "not from your SAP data" note when a model wrote it.
+
+Measured (my own runs)
+- Typecheck exit 0. contracts 18/18, cap 861/861, web 117/117, root 560 pass, 0 fail, 3 skipped (same 3 as before). 45 new tests (`apps/cap/test/g2-16b-conversation.test.ts`) plus web banner/mood checks.
+- Real local model (qwen2.5:7b, CPU only): "hello myan" answered in 91 ms with no model call; "how do I cook rice?" got a correct general answer but took about 149 s (goal call plus chat call); "what is my revenue forecast?" got a reply that it has no access to company data, no figures; "what is EBITDA?" is still declined by the glossary check (known-unsupported term), which is existing behaviour.
+
+Decisions made without asking (user said not to stop): flag default; evaluation harness runs with the chat path off (it measures finance goal understanding and adversarial refusal, which general replies would distort); the chat call gets no allowed identifiers (stricter redaction).
+
+Not done / limits
+- General-reply quality, wrong-answer and wrong-decline rates on a real model are NOT measured; the 149 s latency needs a faster host.
+- A finance-adjacent unsupported request costs one extra model call before it is declined.
+- Weekly data and richer finance abilities remain G2-17.
+- Running the root tests with a live-model `.env` in the repository root makes them call the slow local model and hang; keep the live settings in `.env.live-ollama` (git-ignored) and start with `node --env-file=.env.live-ollama ...`.

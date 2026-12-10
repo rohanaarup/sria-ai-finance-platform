@@ -1,0 +1,952 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SAP BTP Infrastructure &amp; Project Mastery — Complete Enterprise Field Guide</title>
+  <style>
+    /* =====================================================================
+       HARD SUNFLOWER & CREAM DESIGN SYSTEM (LIGHT + DARK MODE)
+       Self-contained, offline-ready, crisp contrast & editorial hierarchy
+       ===================================================================== */
+    :root {
+      --bg-page: #FFFDF5;
+      --bg-surface: #FEF7E0;
+      --bg-elevated: #FFFFFF;
+      --bg-inset: #F9EDC8;
+      --bg-code: #1E1910;
+      --bg-code-header: #2B2315;
+
+      --text-primary: #1B1508;
+      --text-secondary: #4D3F1F;
+      --text-muted: #76643C;
+      --text-on-sunflower: #171103;
+      --text-code: #FDF6E3;
+
+      --sunflower: #F59E0B;
+      --sunflower-bright: #FACC15;
+      --sunflower-hard: #EAB308;
+      --sunflower-deep: #B45309;
+      --sunflower-glow: rgba(245, 158, 11, 0.28);
+
+      --border-hard: #1B1508;
+      --border-soft: #E5D19B;
+      --border-accent: #D97706;
+
+      --accent-teal: #0F766E;
+      --accent-teal-bg: #CCFBF1;
+      --accent-crimson: #B91C1C;
+      --accent-crimson-bg: #FEE2E2;
+      --accent-indigo: #4338CA;
+      --accent-indigo-bg: #E0E7FF;
+      --accent-green: #15803D;
+      --accent-green-bg: #DCFCE7;
+
+      --shadow-hard: 4px 4px 0px #1B1508;
+      --shadow-hard-sm: 2px 2px 0px #1B1508;
+      --shadow-soft: 0 10px 28px rgba(180, 83, 9, 0.08);
+
+      --svg-bg: #FFF9E6;
+      --svg-grid: rgba(180, 83, 9, 0.11);
+      --svg-node-fill: #FFFFFF;
+      --svg-node-alt: #FEF3C7;
+      --svg-edge: #92400E;
+
+      --font-sans: 'Inter', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+      --font-display: 'Georgia', 'Cambria', 'Times New Roman', serif;
+      --font-mono: 'JetBrains Mono', 'Cascadia Code', 'Fira Code', Consolas, monospace;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --sidebar-w: 304px;
+      --topbar-h: 64px;
+    }
+
+    html[data-theme="dark"] {
+      --bg-page: #110E08;
+      --bg-surface: #1A150D;
+      --bg-elevated: #221C11;
+      --bg-inset: #2B2314;
+      --bg-code: #0B0905;
+      --bg-code-header: #18130B;
+
+      --text-primary: #FFF8E6;
+      --text-secondary: #E2D2AC;
+      --text-muted: #A9976E;
+      --text-on-sunflower: #140F03;
+      --text-code: #FEF3C7;
+
+      --sunflower: #FBBF24;
+      --sunflower-bright: #FDE047;
+      --sunflower-hard: #F59E0B;
+      --sunflower-deep: #FCD34D;
+      --sunflower-glow: rgba(251, 191, 36, 0.22);
+
+      --border-hard: #FBBF24;
+      --border-soft: #3F331C;
+      --border-accent: #F59E0B;
+
+      --accent-teal: #2DD4BF;
+      --accent-teal-bg: rgba(20, 184, 166, 0.15);
+      --accent-crimson: #F87171;
+      --accent-crimson-bg: rgba(239, 68, 68, 0.15);
+      --accent-indigo: #A5B4FC;
+      --accent-indigo-bg: rgba(99, 102, 241, 0.18);
+      --accent-green: #4ADE80;
+      --accent-green-bg: rgba(34, 197, 94, 0.15);
+
+      --shadow-hard: 4px 4px 0px #F59E0B;
+      --shadow-hard-sm: 2px 2px 0px #F59E0B;
+      --shadow-soft: 0 12px 32px rgba(0, 0, 0, 0.5);
+
+      --svg-bg: #151109;
+      --svg-grid: rgba(251, 191, 36, 0.08);
+      --svg-node-fill: #241D11;
+      --svg-node-alt: #332712;
+      --svg-edge: #D97706;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background-color: var(--bg-page);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      line-height: 1.65;
+      font-size: 16px;
+      transition: background-color 0.25s ease, color 0.25s ease;
+    }
+
+    #reading-progress {
+      position: fixed;
+      top: 0; left: 0;
+      height: 4px; width: 0%;
+      background: linear-gradient(90deg, var(--sunflower), var(--sunflower-bright));
+      z-index: 1200;
+      transition: width 0.08s linear;
+    }
+
+    .topbar {
+      position: sticky; top: 0; z-index: 1000;
+      height: var(--topbar-h);
+      background: var(--bg-surface);
+      border-bottom: 2px solid var(--border-hard);
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 20px; gap: 12px;
+      backdrop-filter: blur(8px);
+    }
+
+    .brand { display: flex; align-items: center; gap: 12px; font-weight: 800; letter-spacing: -0.02em; font-size: 1.03rem; min-width: 0; }
+    .brand-badge {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 40px; height: 36px; border-radius: 10px;
+      background: var(--sunflower-bright); color: var(--text-on-sunflower);
+      border: 2px solid var(--border-hard); box-shadow: var(--shadow-hard-sm);
+      font-weight: 900; font-size: 0.88rem; flex-shrink: 0;
+    }
+    .brand-sub { font-size: 0.74rem; font-weight: 600; color: var(--text-muted); display: block; }
+
+    .topbar-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .search-box { position: relative; display: flex; align-items: center; }
+    .search-box input {
+      width: 225px; padding: 7px 12px 7px 32px;
+      border-radius: 9px; border: 2px solid var(--border-soft);
+      background: var(--bg-elevated); color: var(--text-primary);
+      font-size: 0.85rem; font-family: inherit; outline: none; transition: border-color 0.2s, width 0.2s;
+    }
+    .search-box input:focus { border-color: var(--sunflower); width: 275px; }
+    .search-icon { position: absolute; left: 10px; color: var(--text-muted); font-size: 0.85rem; pointer-events: none; }
+
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 7px 13px; border-radius: 9px;
+      border: 2px solid var(--border-hard); background: var(--bg-elevated);
+      color: var(--text-primary); font-weight: 700; font-size: 0.82rem;
+      cursor: pointer; box-shadow: var(--shadow-hard-sm);
+      transition: transform 0.12s ease, background-color 0.15s ease;
+      font-family: inherit; white-space: nowrap;
+    }
+    .btn:hover { transform: translate(-1px, -1px); }
+    .btn:active { transform: translate(1px, 1px); box-shadow: none; }
+    .btn-sunflower { background: var(--sunflower-bright); color: var(--text-on-sunflower); }
+    .menu-toggle { display: none; }
+
+    .layout {
+      display: grid;
+      grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+      max-width: 1540px;
+      margin: 0 auto;
+      min-height: calc(100vh - var(--topbar-h));
+    }
+
+    .sidebar {
+      position: sticky; top: var(--topbar-h);
+      height: calc(100vh - var(--topbar-h));
+      overflow-y: auto; padding: 18px 14px 42px;
+      background: var(--bg-surface);
+      border-right: 2px solid var(--border-soft);
+    }
+    .sidebar-title { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-muted); font-weight: 800; margin: 10px 8px 8px; }
+    .toc-group { margin-bottom: 12px; }
+    .toc-domain {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 7px 10px; border-radius: 9px; font-weight: 800; font-size: 0.82rem;
+      color: var(--text-primary); text-decoration: none;
+      background: var(--bg-inset); border: 1.5px solid var(--border-soft); margin-bottom: 5px;
+    }
+    .toc-domain:hover { border-color: var(--sunflower); background: var(--sunflower-glow); }
+    .toc-link {
+      display: block; padding: 4px 10px 4px 14px; font-size: 0.79rem;
+      color: var(--text-secondary); text-decoration: none;
+      border-left: 2px solid transparent; border-radius: 0 6px 6px 0; margin: 2px 0;
+      transition: all 0.15s;
+    }
+    .toc-link:hover, .toc-link.active {
+      color: var(--text-primary); border-left-color: var(--sunflower);
+      background: var(--sunflower-glow); font-weight: 600;
+    }
+
+    .main { padding: 30px 40px 84px; max-width: 1100px; width: 100%; }
+
+    .hero {
+      background: linear-gradient(135deg, var(--sunflower-bright) 0%, var(--sunflower) 100%);
+      color: var(--text-on-sunflower);
+      border: 2.5px solid var(--border-hard);
+      border-radius: var(--radius-lg);
+      padding: 34px 36px;
+      box-shadow: var(--shadow-hard);
+      margin-bottom: 30px;
+    }
+    .hero-kicker {
+      display: inline-flex; align-items: center; gap: 8px;
+      background: #171103; color: #FDE047;
+      padding: 4px 12px; border-radius: 999px;
+      font-size: 0.74rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;
+      margin-bottom: 14px;
+    }
+    .hero h1 { font-family: var(--font-display); font-size: clamp(1.85rem, 3.2vw, 2.7rem); line-height: 1.12; margin: 0 0 12px; font-weight: 900; letter-spacing: -0.02em; }
+    .hero p { font-size: 1.02rem; max-width: 820px; margin: 0 0 18px; font-weight: 500; opacity: 0.95; }
+    .hero-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+    .hero-tag {
+      background: rgba(255, 253, 245, 0.9); color: #171103;
+      border: 1.5px solid #171103; padding: 4px 11px; border-radius: 8px;
+      font-size: 0.78rem; font-weight: 700;
+    }
+
+    .badge {
+      display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 6px;
+      font-size: 0.68rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase;
+      border: 1.5px solid currentColor; vertical-align: middle;
+    }
+    .badge-vimp { background: var(--accent-crimson-bg); color: var(--accent-crimson); }
+    .badge-imp { background: var(--sunflower-bright); color: #171103; border-color: #171103; }
+    .badge-yw { background: var(--accent-teal-bg); color: var(--accent-teal); }
+
+    .case-study-banner {
+      background: var(--bg-surface);
+      border: 2.5px solid var(--border-hard);
+      border-radius: var(--radius-lg);
+      padding: 22px 26px;
+      box-shadow: var(--shadow-hard);
+      margin-bottom: 34px;
+      scroll-margin-top: 84px;
+    }
+    .case-pill {
+      display: inline-block; background: var(--sunflower-bright); color: #171103;
+      border: 1.5px solid #171103; padding: 2px 10px; border-radius: 999px;
+      font-size: 0.74rem; font-weight: 900; text-transform: uppercase; margin-bottom: 8px;
+    }
+
+    .domain-section { margin-top: 52px; scroll-margin-top: 84px; }
+    .domain-banner {
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+      background: var(--bg-surface);
+      border: 2.5px solid var(--border-hard);
+      border-left: 10px solid var(--sunflower);
+      border-radius: var(--radius-lg);
+      padding: 22px 26px;
+      box-shadow: var(--shadow-hard);
+      margin-bottom: 24px;
+    }
+    .domain-label { font-size: 0.76rem; font-weight: 900; text-transform: uppercase; letter-spacing: 0.12em; color: var(--sunflower-deep); margin-bottom: 4px; }
+    .domain-banner h2 { margin: 0 0 6px; font-family: var(--font-display); font-size: 1.65rem; line-height: 1.2; }
+    .domain-banner p { margin: 0; color: var(--text-secondary); font-size: 0.94rem; }
+
+    .section-card {
+      background: var(--bg-elevated);
+      border: 2px solid var(--border-soft);
+      border-radius: var(--radius-lg);
+      padding: 26px 28px;
+      margin-bottom: 24px;
+      box-shadow: var(--shadow-soft);
+      scroll-margin-top: 84px;
+    }
+    .section-card h3 {
+      margin-top: 0; font-size: 1.28rem;
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      border-bottom: 2px dashed var(--border-soft);
+      padding-bottom: 12px; margin-bottom: 18px;
+    }
+    .section-num {
+      display: inline-flex; align-items: center; justify-content: center;
+      background: var(--sunflower-bright); color: #171103;
+      border: 1.5px solid var(--border-hard); border-radius: 8px;
+      padding: 2px 9px; font-size: 0.78rem; font-weight: 900;
+    }
+
+    h4 { margin: 22px 0 10px; font-size: 1.05rem; color: var(--sunflower-deep); font-weight: 800; }
+    p { margin: 0 0 12px; }
+    ul, ol { margin: 8px 0 16px; padding-left: 22px; }
+    li { margin-bottom: 6px; }
+
+    code {
+      font-family: var(--font-mono); font-size: 0.85em;
+      background: var(--bg-inset); color: var(--text-primary);
+      padding: 2px 6px; border-radius: 5px; border: 1px solid var(--border-soft);
+    }
+
+    .callout {
+      border-radius: var(--radius-md); padding: 15px 18px; margin: 16px 0;
+      border: 2px solid var(--border-soft); border-left-width: 6px; background: var(--bg-surface);
+    }
+    .callout-sun { border-left-color: var(--sunflower); }
+    .callout-teal { border-left-color: var(--accent-teal); background: var(--accent-teal-bg); }
+    .callout-warn { border-left-color: var(--accent-crimson); background: var(--accent-crimson-bg); }
+    .callout-story { border-left-color: var(--accent-indigo); background: var(--accent-indigo-bg); }
+    .callout-title { font-weight: 800; font-size: 0.86rem; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; display: flex; align-items: center; gap: 6px; }
+
+    .code-wrap { border-radius: var(--radius-md); overflow: hidden; border: 2px solid var(--border-hard); margin: 16px 0; background: var(--bg-code); }
+    .code-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 14px; background: var(--bg-code-header); color: #FDE047;
+      font-family: var(--font-mono); font-size: 0.76rem; font-weight: 700;
+      border-bottom: 1px solid rgba(251, 191, 36, 0.2);
+    }
+    .copy-btn {
+      background: rgba(251, 191, 36, 0.15); color: #FDE047;
+      border: 1px solid rgba(251, 191, 36, 0.45); border-radius: 6px;
+      padding: 3px 9px; font-size: 0.72rem; cursor: pointer;
+      font-family: var(--font-sans); font-weight: 700;
+    }
+    .copy-btn:hover { background: rgba(251, 191, 36, 0.3); }
+    pre { margin: 0; padding: 16px; overflow-x: auto; color: var(--text-code); font-family: var(--font-mono); font-size: 0.82rem; line-height: 1.55; }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 16px; margin: 16px 0; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin: 16px 0; }
+    .mini-card {
+      background: var(--bg-surface); border: 2px solid var(--border-soft);
+      border-radius: var(--radius-md); padding: 16px;
+      transition: border-color 0.2s, transform 0.15s;
+    }
+    .mini-card:hover { border-color: var(--sunflower); transform: translateY(-2px); }
+    .mini-card h5 { margin: 0 0 8px; font-size: 0.98rem; color: var(--text-primary); display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+
+    .table-wrap { overflow-x: auto; margin: 16px 0; border: 2px solid var(--border-hard); border-radius: var(--radius-md); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.87rem; background: var(--bg-elevated); }
+    th { background: var(--sunflower-bright); color: #171103; text-align: left; padding: 11px 14px; font-weight: 800; border-bottom: 2px solid var(--border-hard); }
+    td { padding: 10px 14px; border-bottom: 1px solid var(--border-soft); vertical-align: top; }
+    tr:last-child td { border-bottom: none; }
+    tr:nth-child(even) td { background: var(--bg-surface); }
+
+    .tabs { margin: 18px 0; border: 2px solid var(--border-hard); border-radius: var(--radius-md); overflow: hidden; background: var(--bg-surface); }
+    .tab-bar { display: flex; flex-wrap: wrap; background: var(--bg-inset); border-bottom: 2px solid var(--border-hard); }
+    .tab-btn {
+      padding: 10px 15px; border: none; background: transparent; color: var(--text-secondary);
+      font-weight: 700; font-size: 0.83rem; cursor: pointer;
+      border-right: 1px solid var(--border-soft); font-family: inherit;
+    }
+    .tab-btn.active { background: var(--sunflower-bright); color: #171103; }
+    .tab-panel { display: none; padding: 18px; background: var(--bg-elevated); }
+    .tab-panel.active { display: block; }
+
+    /* =====================================================================
+       ANIMATED ARCHITECTURE DIAGRAM ENGINE
+       ===================================================================== */
+    .diagram-box {
+      border: 2.5px solid var(--border-hard);
+      border-radius: var(--radius-lg);
+      background: var(--svg-bg);
+      box-shadow: var(--shadow-hard);
+      margin: 20px 0 26px;
+      overflow: hidden;
+    }
+    .diagram-toolbar {
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+      padding: 10px 16px; background: var(--bg-inset); border-bottom: 2px solid var(--border-hard);
+    }
+    .diagram-title { font-weight: 800; font-size: 0.87rem; display: flex; align-items: center; gap: 8px; }
+    .diagram-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .diag-btn {
+      padding: 4px 10px; border-radius: 7px; border: 1.5px solid var(--border-hard);
+      background: var(--bg-elevated); color: var(--text-primary);
+      font-size: 0.76rem; font-weight: 700; cursor: pointer; font-family: inherit;
+    }
+    .diag-btn.active { background: var(--sunflower-bright); color: #171103; }
+    .diagram-canvas-wrap {
+      position: relative; overflow-x: auto;
+      background-image: radial-gradient(var(--svg-grid) 1.5px, transparent 1.5px);
+      background-size: 18px 18px; padding: 12px;
+    }
+    .arch-svg { width: 100%; min-width: 780px; height: auto; display: block; }
+
+    .edge-base { fill: none; stroke: var(--svg-edge); stroke-width: 2.4; opacity: 0.45; }
+    .edge-flow { fill: none; stroke: var(--sunflower); stroke-width: 3; stroke-dasharray: 10 10; animation: flowDash 1.2s linear infinite; }
+    .edge-flow-reverse { fill: none; stroke: var(--accent-teal); stroke-width: 2.8; stroke-dasharray: 8 10; animation: flowDashRev 1.4s linear infinite; }
+    .edge-flow-purple { fill: none; stroke: #8B5CF6; stroke-width: 2.8; stroke-dasharray: 6 8; animation: flowDash 1.0s linear infinite; }
+
+    .paused .edge-flow, .paused .edge-flow-reverse, .paused .edge-flow-purple, .paused .pulse-ring {
+      animation-play-state: paused !important;
+    }
+
+    @keyframes flowDash { to { stroke-dashoffset: -40; } }
+    @keyframes flowDashRev { to { stroke-dashoffset: 36; } }
+    @keyframes pulseRing {
+      0% { transform: scale(0.95); opacity: 0.85; }
+      70% { transform: scale(1.35); opacity: 0; }
+      100% { transform: scale(1.35); opacity: 0; }
+    }
+    .pulse-ring { transform-box: fill-box; transform-origin: center; animation: pulseRing 2.1s ease-out infinite; }
+
+    .node-group { cursor: pointer; transition: opacity 0.2s; }
+    .node-group:hover .node-rect, .node-group:hover .node-rect-alt { stroke: var(--sunflower-bright); stroke-width: 3; }
+    .node-group.dimmed { opacity: 0.28; }
+    .node-group.highlighted .node-rect,
+    .node-group.highlighted .node-rect-alt,
+    .node-group.highlighted .node-rect-accent {
+      stroke: var(--sunflower-bright); stroke-width: 3.5;
+      filter: drop-shadow(0 0 8px rgba(250, 204, 21, 0.75));
+    }
+
+    .node-rect { fill: var(--svg-node-fill); stroke: var(--border-hard); stroke-width: 2; rx: 10; ry: 10; }
+    .node-rect-accent { fill: var(--sunflower-bright); stroke: #171103; stroke-width: 2.2; rx: 10; ry: 10; }
+    .node-rect-alt { fill: var(--svg-node-alt); stroke: var(--border-hard); stroke-width: 2; rx: 10; ry: 10; }
+
+    .node-title { font-family: var(--font-sans); font-size: 11.2px; font-weight: 800; fill: var(--text-primary); }
+    .node-title-dark { font-family: var(--font-sans); font-size: 11.2px; font-weight: 900; fill: #171103; }
+    .node-sub { font-family: var(--font-mono); font-size: 9.2px; fill: var(--text-muted); }
+    .node-sub-dark { font-family: var(--font-mono); font-size: 9.2px; fill: #3B2D0B; font-weight: 700; }
+    .edge-label { font-family: var(--font-mono); font-size: 9.5px; font-weight: 700; fill: var(--sunflower-deep); }
+
+    .diagram-inspector {
+      padding: 12px 16px; border-top: 2px dashed var(--border-soft);
+      background: var(--bg-surface); font-size: 0.87rem;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    }
+
+    .checklist-item {
+      display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px;
+      border: 2px solid var(--border-soft); border-radius: 10px;
+      background: var(--bg-surface); margin-bottom: 10px; cursor: pointer; transition: all 0.15s;
+    }
+    .checklist-item:hover { border-color: var(--sunflower); }
+    .checklist-item input { margin-top: 3px; width: 18px; height: 18px; accent-color: var(--sunflower); cursor: pointer; flex-shrink: 0; }
+    .checklist-item.checked { opacity: 0.72; background: var(--bg-inset); }
+    .checklist-item.checked strong { text-decoration: line-through; }
+
+    .search-hidden { display: none !important; }
+    .footer {
+      margin-top: 60px; padding: 24px; border-top: 2px solid var(--border-hard);
+      background: var(--bg-surface); border-radius: var(--radius-md);
+      text-align: center; font-size: 0.86rem; color: var(--text-muted);
+    }
+
+    @media (max-width: 980px) {
+      .layout { grid-template-columns: 1fr; }
+      .sidebar { position: fixed; left: -320px; top: var(--topbar-h); width: 295px; z-index: 1050; transition: left 0.22s ease; box-shadow: var(--shadow-soft); }
+      .sidebar.open { left: 0; }
+      .menu-toggle { display: inline-flex; }
+      .main { padding: 22px 18px 60px; }
+      .search-box input { width: 140px; }
+      .search-box input:focus { width: 180px; }
+    }
+    @media print {
+      .topbar, .sidebar, .diagram-toolbar, .copy-btn { display: none !important; }
+      .layout { display: block; }
+      .main { padding: 0; max-width: 100%; }
+      .section-card, .domain-banner { break-inside: avoid; box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="reading-progress"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <button class="btn menu-toggle" id="menuToggle" aria-label="Toggle Menu">&#9776;</button>
+      <div class="brand-badge">BTP</div>
+      <div>
+        <div>SAP BTP Infrastructure &amp; Project Mastery</div>
+        <span class="brand-sub">Clean Core &bull; Accounts &bull; Security &bull; Connectivity &bull; CAP &amp; HANA &bull; CI/CD</span>
+      </div>
+    </div>
+
+    <div class="topbar-controls">
+      <div class="search-box">
+        <span class="search-icon">&#128269;</span>
+        <input type="text" id="searchInput" placeholder="Filter (XSUAA, CAP, SCC, HANA...)" />
+      </div>
+      <button class="btn" id="themeToggle" title="Toggle Dark / Light Mode">&#127769; Dark Mode</button>
+      <button class="btn btn-sunflower" id="downloadBtn" title="Download standalone HTML">&#11015; Save .HTML</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-title">Project Roadmap</div>
+
+      <div class="toc-group">
+        <a href="#case-study" class="toc-domain"><span>Running Case Study: VendorFlow</span><span class="badge badge-sun">STORY</span></a>
+      </div>
+
+      <div class="toc-group">
+        <a href="#domain-1" class="toc-domain"><span>1. SAP &amp; Clean Core</span><span class="badge badge-vimp">V.IMP</span></a>
+        <a href="#d1-s1" class="toc-link">1.1 SAP ERP &amp; S/4HANA Explained</a>
+        <a href="#d1-s2" class="toc-link">1.2 Clean Core &amp; 3-Tier Model</a>
+        <a href="#d1-s3" class="toc-link">1.3 The 5 Pillars of SAP BTP</a>
+      </div>
+
+      <div class="toc-group">
+        <a href="#domain-2" class="toc-domain"><span>2. Account &amp; Infra Model</span><span class="badge badge-vimp">V.IMP</span></a>
+        <a href="#d2-s1" class="toc-link">2.1 Commercials &amp; Hyperscalers</a>
+        <a href="#d2-s2" class="toc-link">2.2 Global &rarr; Dir &rarr; Subaccount</a>
+        <a href="#d2-s3" class="toc-link">2.3 Entitlements, Instances &amp; VCAP</a>
+      </div>
+
+      <div class="toc-group">
+        <a href="#domain-3" class="toc-domain"><span>3. BTP Runtimes</span><span class="badge badge-vimp">V.IMP</span></a>
+        <a href="#d3-s1" class="toc-link">3.1 Cloud Foundry (CF) Deep Dive</a>
+        <a href="#d3-s2" class="toc-link">3.2 Kyma (K8s) &amp; ABAP Steampunk</a>
+        <a href="#d3-s3" class="toc-link">3.3 Runtime Selection Matrix</a>
+      </div>
+
+      <div class="toc-group">
+        <a href="#domain-4" class="toc-domain"><span>4. Identity &amp; Security</span><span class="badge badge-vimp">V.IMP</span></a>
+        <a href="#d4-s1" class="toc-link">4.1 IAS, IPS &amp; XSUAA (AuthN/Z)</a>
+        <a href="#d4-s2" class="toc-link">4.2 AppRouter &amp; xs-app.json</a>
+        <a href="#d4-s3" class="toc-link">4.3 Principal Propagation SSO</a>
+      </div>
+
+      <div class="toc-group">
+        <a href="#domain-5" class="toc-domain"><span>5. Connectivity &amp; Events</span><span class="badge badge-vimp">V.IMP</span></a>
+        <a href="#d5-s1" class="toc-link">5.1 Destination + Cloud Connector</a>
+        <a href="#d5-s2" class="toc-link">5.2 Integration Suite (CPI/APIM)</a>
+        <a href="#d5-s3" class="toc-link">5.3 Event Mesh (Event-Driven)</a>
+      </div>
+
+      <div class="toc-group">
+        <a href="#domain-6" class="toc-domain"><span>6. Full-Stack Dev on BTP</span><span class="badge badge-imp">IMP</span></a>
+        <a href="#d6-s1" class="toc-link">6.1 SAP CAP (CDS + Handlers)</a>
+        <a href="#d6-s2" class="toc-link">6.2 HANA Cloud &amp; HDI Containers</a>
+        <a href="#d6-s3" class="toc-link">6.3 Fiori / UI5 / React / Work Zone</a>
+        <a href="#d6-s4" class="toc-link">6.4 Workflows &amp; SAP AI Core Hub</a>
+      </div>
+
+      <div class="toc-group">
+        <a href="#domain-7" class="toc-domain"><span>7. MTA, CI/CD &amp; Ops</span><span class="badge badge-imp">IMP</span></a>
+        <a href="#d7-s1" class="toc-link">7.1 MTA (mta.yaml &rarr; .mtar)</a>
+        <a href="#d7-s2" class="toc-link">7.2 CI/CD &amp; cTMS Transports</a>
+        <a href="#d7-s3" class="toc-link">7.3 Logs, ALM, Alerts &amp; FinOps</a>
+      </div>
+
+      <div class="toc-group">
+        <a href="#domain-8" class="toc-domain"><span>8. Project Execution</span><span class="badge badge-yw">Y.W</span></a>
+        <a href="#d8-s1" class="toc-link">8.1 Team Roles &amp; Where You Fit</a>
+        <a href="#d8-s2" class="toc-link">8.2 6-Phase Execution Blueprint</a>
+        <a href="#d8-s3" class="toc-link">8.3 Daily CLI Commands + Checklist</a>
+      </div>
+    </aside>
+
+    <main class="main">
+      <!-- HERO -->
+      <section class="hero">
+        <div class="hero-kicker">&#9728; Complete Enterprise SAP BTP Field Guide &bull; Hard Sunflower &amp; Cream Edition</div>
+        <h1>SAP BTP Infrastructure &amp; End-to-End Project Mastery</h1>
+        <p>
+          Everything a key project team member needs to understand SAP ERP, Clean Core, BTP Account Architecture, Cloud Foundry/Kyma, IAS &amp; XSUAA Security, Cloud Connector, CAP, HANA Cloud, Integration Suite, AI Core, MTA CI/CD, and how to actually ship a real enterprise project from Day 1 to Go-Live.
+        </p>
+        <div class="hero-tags">
+          <span class="hero-tag">&#127970; Running Example: NovaMart "VendorFlow"</span>
+          <span class="hero-tag">&#9889; 6 Animated Interactive Diagrams</span>
+          <span class="hero-tag">&#128274; Zero-Trust IAS / XSUAA / Cloud Connector</span>
+          <span class="hero-tag">&#128640; Real mta.yaml, CDS, xs-app.json &amp; CLI</span>
+        </div>
+      </section>
+
+      <!-- RUNNING CASE STUDY BANNER -->
+      <section class="case-study-banner" id="case-study">
+        <div class="case-pill">&#127919; Our One Real Running Example Throughout This Entire Guide</div>
+        <h2 style="margin:4px 0 10px; font-family:var(--font-display);">NovaMart Global — <code>VendorFlow AI</code> (PO &amp; Blocked Invoice Exception Portal)</h2>
+        <p>
+          To make every infrastructure concept concrete instead of abstract theory, imagine your company just won this real enterprise project for <strong>NovaMart Global</strong>:
+        </p>
+        <div class="grid-3">
+          <div class="mini-card">
+            <h5>1. The Business Problem</h5>
+            <p>NovaMart runs <strong>SAP S/4HANA</strong> for procurement &amp; finance. Every week, 2,500+ vendor invoices get <em>blocked</em> due to price/quantity mismatches against Purchase Orders. Finance teams waste days emailing PDFs &amp; spreadsheets.</p>
+          </div>
+          <div class="mini-card">
+            <h5>2. Why NOT Build Inside S/4HANA?</h5>
+            <p>NovaMart's CIO enforces a strict <strong>Clean Core</strong> policy: no custom tables, no custom workflow UIs, and no GenAI logic inside S/4HANA ABAP. Everything custom must live <strong>Side-by-Side on SAP BTP</strong>.</p>
+          </div>
+          <div class="mini-card">
+            <h5>3. What We Build on SAP BTP</h5>
+            <p>A secure <strong>Work Zone + Fiori/UI5</strong> portal backed by <strong>SAP CAP + HANA Cloud</strong>, connected to S/4HANA via <strong>Cloud Connector</strong> &amp; <strong>Event Mesh</strong>, with <strong>Build Process Automation</strong> approvals and <strong>SAP AI Core</strong> discrepancy summaries!</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===============================================================
+           DOMAIN 1: SAP ECOSYSTEM & THE "WHY" OF SAP BTP
+           =============================================================== -->
+      <section class="domain-section" id="domain-1">
+        <div class="domain-banner">
+          <div>
+            <div class="domain-label">Domain 1 &bull; Foundations &amp; Strategy</div>
+            <h2>The SAP Ecosystem, S/4HANA &amp; Why SAP BTP Exists</h2>
+            <p>Before touching BTP Cockpit, you must understand what SAP ERP does, why Clean Core exists, and how BTP wraps around the core.</p>
+          </div>
+          <span class="badge badge-vimp">V.IMP</span>
+        </div>
+
+        <article class="section-card" id="d1-s1">
+          <h3><span class="section-num">1.1</span> What Is SAP, ERP &amp; S/4HANA?</h3>
+          <p>
+            <strong>SAP</strong> builds the central nervous system (ERP — Enterprise Resource Planning) for the world's largest companies: Finance (FI/CO), Procurement (MM), Sales (SD), Manufacturing (PP), and HR (SuccessFactors).
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Generation / Flavor</th><th>Database &amp; Stack</th><th>What You See in Real Projects</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><strong>SAP ECC 6.0 (Legacy)</strong></td><td>AnyDB (Oracle/SQL Server/DB2) + ABAP</td><td>Classic SAP GUI screens, RFC/BAPI/IDocs, heavy custom <code>Z*</code> ABAP code. End of mainstream maintenance pushing companies to S/4HANA.</td></tr>
+                <tr><td><strong>SAP S/4HANA On-Premise / RISE Private Cloud</strong></td><td>SAP HANA In-Memory DB + ABAP + Fiori</td><td>Customer controls upgrades; exposes OData v2/v4 APIs &amp; BAPIs; connects to BTP via <strong>SAP Cloud Connector</strong>.</td></tr>
+                <tr><td><strong>SAP S/4HANA Cloud Public Edition (GROW)</strong></td><td>SaaS Multi-tenant by SAP</td><td>Automatic upgrades twice a year! Direct ABAP core hacking is <em>impossible</em>; only released APIs + BTP Side-by-Side allowed.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <article class="section-card" id="d1-s2">
+          <h3><span class="section-num">1.2</span> The "Clean Core" Mandate &amp; 3-Tier Extensibility <span class="badge badge-vimp">V.IMP</span></h3>
+          <p>
+            For 25 years, companies modified SAP ECC directly by writing millions of lines of custom <code>Z</code>-programs and custom tables inside the ERP. The result? Upgrading SAP became a multi-million-dollar nightmare that broke custom code. <strong>Clean Core</strong> fixes this permanently: keep standard ERP processes untouched, use only released APIs/events, and put innovations in the right tier:
+          </p>
+          <div class="grid-3">
+            <div class="mini-card">
+              <h5>Tier 1: On-Stack (In S/4HANA)</h5>
+              <p><strong>Key User Extensibility</strong> (adding a custom field to a PO screen) or <strong>ABAP Cloud</strong> (small logic tightly coupled to S/4HANA tables using released SAP objects only).</p>
+            </div>
+            <div class="mini-card">
+              <h5>Tier 2: Cloud API Enablement</h5>
+              <p>Temporary wrapper when a standard S/4HANA API doesn't exist yet — wrap an old BAPI/RFC in an upgrade-stable Cloud API so Tier 3 can consume it cleanly.</p>
+            </div>
+            <div class="mini-card">
+              <h5>Tier 3: Side-by-Side (SAP BTP!)</h5>
+              <p><strong>Our <code>VendorFlow</code> Portal!</strong> Any rich custom portal, external supplier app, cross-system workflow, HANA analytics, or GenAI feature lives completely outside S/4HANA on <strong>SAP BTP</strong>.</p>
+            </div>
+          </div>
+        </article>
+
+        <article class="section-card" id="d1-s3">
+          <h3><span class="section-num">1.3</span> What SAP BTP Actually Is (The 5 Pillars)</h3>
+          <p>
+            <strong>SAP Business Technology Platform (BTP)</strong> is NOT one single tool — it is SAP's unified cloud PaaS (running on AWS, Azure, GCP, or Alibaba Cloud) offering 90+ managed services grouped into <strong>5 Pillars</strong>:
+          </p>
+
+          <!-- ANIMATED DIAGRAM 1: CLEAN CORE + 5 PILLARS -->
+          <div class="diagram-box" data-diagram="btp1">
+            <div class="diagram-toolbar">
+              <div class="diagram-title">&#9728; Flow 1: Clean Core Architecture &amp; SAP BTP 5 Pillars (NovaMart <code>VendorFlow</code>)</div>
+              <div class="diagram-controls">
+                <button class="diag-btn" data-action="toggle-play">&#9208; Pause</button>
+                <button class="diag-btn" data-action="step-prev">&#9664; Prev</button>
+                <button class="diag-btn" data-action="step-next">Next &#9654;</button>
+                <button class="diag-btn" data-action="reset">All Nodes</button>
+              </div>
+            </div>
+            <div class="diagram-canvas-wrap">
+              <svg class="arch-svg" viewBox="0 0 1020 400" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                  <marker id="b1-sun" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--sunflower)" />
+                  </marker>
+                  <marker id="b1-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent-teal)" />
+                  </marker>
+                </defs>
+
+                <!-- Left: S/4HANA Core -->
+                <!-- Center Junction: Cloud Connector / Event Mesh -->
+                <circle cx="330" cy="200" r="8" fill="var(--sunflower-bright)" stroke="#171103" stroke-width="2" />
+                <circle cx="330" cy="200" r="14" fill="none" stroke="var(--sunflower)" stroke-width="2" class="pulse-ring" />
+
+                <path class="edge-base" d="M 205 200 L 330 200" />
+                <path class="edge-flow" d="M 205 200 L 330 200" marker-end="url(#b1-sun)" />
+
+                <!-- Split to 5 BTP Pillars -->
+                <path class="edge-base" d="M 330 200 C 385 200, 395 55, 455 55" />
+                <path class="edge-flow" d="M 330 200 C 385 200, 395 55, 455 55" marker-end="url(#b1-sun)" />
+
+                <path class="edge-base" d="M 330 200 C 385 200, 395 128, 455 128" />
+                <path class="edge-flow" d="M 330 200 C 385 200, 395 128, 455 128" marker-end="url(#b1-sun)" />
+
+                <path class="edge-base" d="M 330 200 L 455 200" />
+                <path class="edge-flow-reverse" d="M 330 200 L 455 200" marker-end="url(#b1-teal)" />
+
+                <path class="edge-base" d="M 330 200 C 385 200, 395 272, 455 272" />
+                <path class="edge-flow-purple" d="M 330 200 C 385 200, 395 272, 455 272" marker-end="url(#b1-sun)" />
+
+                <path class="edge-base" d="M 330 200 C 385 200, 395 345, 455 345" />
+                <path class="edge-flow" d="M 330 200 C 385 200, 395 345, 455 345" marker-end="url(#b1-sun)" />
+
+                <!-- Right Collector to Users / Operations -->
+                <path class="edge-base" d="M 745 55 C 805 55, 805 200, 845 200" />
+                <path class="edge-flow-reverse" d="M 745 55 C 805 55, 805 200, 845 200" marker-end="url(#b1-teal)" />
+                <path class="edge-base" d="M 745 128 C 800 128, 805 200, 845 200" />
+                <path class="edge-flow-reverse" d="M 745 128 C 800 128, 805 200, 845 200" />
+                <path class="edge-base" d="M 745 200 L 845 200" />
+                <path class="edge-flow-reverse" d="M 745 200 L 845 200" />
+                <path class="edge-base" d="M 745 272 C 800 272, 805 200, 845 200" />
+                <path class="edge-flow-purple" d="M 745 272 C 800 272, 805 200, 845 200" />
+                <path class="edge-base" d="M 745 345 C 805 345, 805 200, 845 200" />
+                <path class="edge-flow" d="M 745 345 C 805 345, 805 200, 845 200" />
+
+                <g class="node-group" data-step="1" data-info="SAP S/4HANA Clean Core: Remains 100% standard! Exposes OData APIs (Purchase Orders, Supplier Invoices) and Business Events without custom ABAP hacks.">
+                  <rect class="node-rect-accent" x="20" y="145" width="185" height="110" />
+                  <text x="112" y="182" text-anchor="middle" class="node-title-dark">SAP S/4HANA Core</text>
+                  <text x="112" y="202" text-anchor="middle" class="node-sub-dark">PO &bull; Invoices &bull; Vendors</text>
+                  <text x="112" y="220" text-anchor="middle" class="node-sub-dark">Standard OData + Events</text>
+                  <text x="112" y="238" text-anchor="middle" class="node-sub-dark">(Clean Core Untouched)</text>
+                </g>
+
+                <g class="node-group" data-step="2" data-info="Pillar 1 — App Dev & Automation: SAP CAP (Node/Java), Build Apps, Fiori/UI5, Build Work Zone, and Build Process Automation (VendorFlow UI + Approval Workflows).">
+                  <rect class="node-rect" x="455" y="25" width="290" height="58" />
+                  <text x="600" y="49" text-anchor="middle" class="node-title">1. App Dev &amp; Automation</text>
+                  <text x="600" y="67" text-anchor="middle" class="node-sub">CAP &bull; Fiori/UI5 &bull; Work Zone &bull; Workflows</text>
+                </g>
+
+                <g class="node-group" data-step="3" data-info="Pillar 2 — Integration: Integration Suite (CPI), API Management, Event Mesh, Connectivity & Destination Service bridging S/4HANA + 3rd party EDI.">
+                  <rect class="node-rect-alt" x="455" y="98" width="290" height="58" />
+                  <text x="600" y="122" text-anchor="middle" class="node-title">2. Integration &amp; Connectivity</text>
+                  <text x="600" y="140" text-anchor="middle" class="node-sub">CPI &bull; API Mgmt &bull; Event Mesh &bull; Cloud Connector</text>
+                </g>
+
+                <g class="node-group" data-step="4" data-info="Pillar 3 — Data & Analytics: SAP HANA Cloud (Transactional + Vector DB), SAP Datasphere, and SAP Analytics Cloud (SAC) dashboards.">
+                  <rect class="node-rect" x="455" y="171" width="290" height="58" />
+                  <text x="600" y="195" text-anchor="middle" class="node-title">3. Data &amp; Analytics</text>
+                  <text x="600" y="213" text-anchor="middle" class="node-sub">HANA Cloud &bull; HDI &bull; Datasphere &bull; SAC</text>
+                </g>
+
+                <g class="node-group" data-step="5" data-info="Pillar 4 — Artificial Intelligence: SAP AI Core, Generative AI Hub (GPT/Gemini/Claude), and Document Info Extraction for invoice PDFs.">
+                  <rect class="node-rect-alt" x="455" y="244" width="290" height="58" />
+                  <text x="600" y="268" text-anchor="middle" class="node-title">4. SAP Business AI</text>
+                  <text x="600" y="286" text-anchor="middle" class="node-sub">AI Core &bull; GenAI Hub &bull; Doc AI</text>
+                </g>
+
+                <g class="node-group" data-step="6" data-info="Pillar 5 — Platform Core, Security & Ops: Cloud Foundry / Kyma runtimes, IAS/XSUAA identity, cTMS transports, Cloud ALM, Application Logging.">
+                  <rect class="node-rect" x="455" y="317" width="290" height="58" />
+                  <text x="600" y="341" text-anchor="middle" class="node-title">5. Platform Core, Security &amp; Ops</text>
+                  <text x="600" y="359" text-anchor="middle" class="node-sub">CF / Kyma &bull; IAS &bull; XSUAA &bull; cTMS &bull; ALM</text>
+                </g>
+
+                <g class="node-group" data-step="7" data-info="Business Users & Partners: Finance & Procurement teams access VendorFlow through SAP Build Work Zone with Enterprise SSO.">
+                  <rect class="node-rect-accent" x="845" y="145" width="155" height="110" />
+                  <text x="922" y="185" text-anchor="middle" class="node-title-dark">VendorFlow Users</text>
+                  <text x="922" y="205" text-anchor="middle" class="node-sub-dark">Work Zone Launchpad</text>
+                  <text x="922" y="223" text-anchor="middle" class="node-sub-dark">SSO &bull; Role-Based</text>
+                </g>
+              </svg>
+            </div>
+            <div class="diagram-inspector">
+              <span data-inspector><strong>Inspector:</strong> Click any pillar or node to see its role in NovaMart's <code>VendorFlow</code> project.</span>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <!-- ===============================================================
+           DOMAIN 2: BTP ACCOUNT MODEL, GOVERNANCE & INFRASTRUCTURE
+           =============================================================== -->
+      <section class="domain-section" id="domain-2">
+        <div class="domain-banner">
+          <div>
+            <div class="domain-label">Domain 2 &bull; Tenant Hierarchy &amp; Provisioning</div>
+            <h2>BTP Account Model, Entitlements &amp; Service Bindings</h2>
+            <p>Understanding how SAP BTP organizes billing, environments, quotas, and injects database/auth credentials into your apps.</p>
+          </div>
+          <span class="badge badge-vimp">V.IMP</span>
+        </div>
+
+        <article class="section-card" id="d2-s1">
+          <h3><span class="section-num">2.1</span> Commercial Models &amp; Hyperscaler Regions</h3>
+          <div class="grid-2">
+            <div class="mini-card">
+              <h5>How Companies Pay for BTP</h5>
+              <ul>
+                <li><strong>BTPEA / CPEA (Enterprise Credits):</strong> Most enterprise projects! Company pre-buys cloud credits (e.g., \$50k/year) and consumes any BTP service flexibly.</li>
+                <li><strong>Pay-As-You-Go (PAYG):</strong> No upfront commit; billed monthly by usage. Includes <strong>Free Tier</strong> plans for PoCs that upgrade cleanly to paid without deleting work!</li>
+                <li><strong>Subscription-based:</strong> Fixed annual fee per user/tenant for specific SaaS like Integration Suite or Build Work Zone.</li>
+              </ul>
+            </div>
+            <div class="mini-card">
+              <h5>Regions &amp; Hyperscaler Codes</h5>
+              <p>SAP doesn't own bare-metal data centers everywhere — BTP runs on AWS, Azure, GCP, or Alibaba! When creating a Subaccount, you choose a <strong>Region</strong> close to your S/4HANA system to keep latency low:</p>
+              <ul>
+                <li><code>eu10</code> = Europe (Frankfurt, AWS)</li>
+                <li><code>us10</code> = US East (Virginia, AWS) &bull; <code>us20</code> = US West (Azure)</li>
+                <li><code>ap21</code> = Singapore (Azure) &bull; <code>in30</code> = Mumbai (GCP)</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <article class="section-card" id="d2-s2">
+          <h3><span class="section-num">2.2</span> Global Account &rarr; Directories &rarr; Subaccounts &rarr; Spaces</h3>
+          <p>
+            Every real project starts in the <strong>SAP BTP Cockpit</strong>. Think of it like an apartment building:
+          </p>
+          <ul>
+            <li><strong>Global Account:</strong> Top-level contract container for NovaMart Global. Holds all purchased <strong>Entitlements</strong> (quotas/plans).</li>
+            <li><strong>Directories (Optional Folders):</strong> Group subaccounts by department, region, or project (e.g., <code>Directory: Procurement-Projects</code>).</li>
+            <li><strong>Subaccounts (Crucial Boundary!):</strong> The unit of <strong>region, runtime, user trust, and environment isolation</strong>. For <code>VendorFlow</code>, you ALWAYS create 3 separate Subaccounts: <code>vf-dev</code>, <code>vf-qa</code>, and <code>vf-prod</code>!</li>
+            <li><strong>Cloud Foundry Org &amp; Spaces (or Kyma Namespaces):</strong> Inside each subaccount, you enable CF &rarr; creates an Org &rarr; create Spaces (e.g., <code>dev</code>, <code>staging</code>) where apps and service instances actually run.</li>
+          </ul>
+        </article>
+
+        <article class="section-card" id="d2-s3">
+          <h3><span class="section-num">2.3</span> Entitlements, Service Instances, Service Keys &amp; <code>VCAP_SERVICES</code> <span class="badge badge-vimp">V.IMP</span></h3>
+
+          <!-- ANIMATED DIAGRAM 2: ACCOUNT HIERARCHY & VCAP_SERVICES -->
+          <div class="diagram-box" data-diagram="btp2">
+            <div class="diagram-toolbar">
+              <div class="diagram-title">&#127959; Flow 2: BTP Account Hierarchy, Entitlement Assignment &amp; <code>VCAP_SERVICES</code> Injection</div>
+              <div class="diagram-controls">
+                <button class="diag-btn" data-action="toggle-play">&#9208; Pause</button>
+                <button class="diag-btn" data-action="step-prev">&#9664; Prev</button>
+                <button class="diag-btn" data-action="step-next">Next &#9654;</button>
+                <button class="diag-btn" data-action="reset">All Nodes</button>
+              </div>
+            </div>
+            <div class="diagram-canvas-wrap">
+              <svg class="arch-svg" viewBox="0 0 1020 330" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                  <marker id="b2-sun" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--sunflower)" />
+                  </marker>
+                  <marker id="b2-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent-teal)" />
+                  </marker>
+                </defs>
+
+                <!-- Global -> Dir -> Subaccounts split -->
+                <path class="edge-base" d="M 165 165 L 220 165" />
+                <path class="edge-flow" d="M 165 165 L 220 165" marker-end="url(#b2-sun)" />
+
+                <circle cx="385" cy="165" r="7" fill="var(--sunflower-bright)" stroke="#171103" stroke-width="2" />
+                <circle cx="385" cy="165" r="13" fill="none" stroke="var(--sunflower)" stroke-width="2" class="pulse-ring" />
+                <path class="edge-base" d="M 365 165 L 385 165" />
+
+                <!-- Split to DEV, QA, PROD -->
+                <path class="edge-base" d="M 385 165 C 420 165, 420 65, 465 65" />
+                <path class="edge-flow" d="M 385 165 C 420 165, 420 65, 465 65" marker-end="url(#b2-sun)" />
+
+                <path class="edge-base" d="M 385 165 L 465 165" />
+                <path class="edge-flow" d="M 385 165 L 465 165" marker-end="url(#b2-sun)" />
+
+                <path class="edge-base" d="M 385 165 C 420 165, 420 265, 465 265" />
+                <path class="edge-flow" d="M 385 165 C 420 165, 420 265, 465 265" marker-end="url(#b2-sun)" />
+
+                <!-- DEV Subaccount -> CF Space -> Service Instances -> App Binding -->
+                <path class="edge-base" d="M 620 65 L 675 65" />
+                <path class="edge-flow" d="M 620 65 L 675 65" marker-end="url(#b2-sun)" />
+
+                <path class="edge-base" d="M 755 100 L 755 135" />
+                <path class="edge-flow-reverse" d="M 755 100 L 755 135" marker-end="url(#b2-teal)" />
+
+                <path class="edge-base" d="M 835 170 L 875 170" />
+                <path class="edge-flow-reverse" d="M 835 170 L 875 170" marker-end="url(#b2-teal)" />
+
+                <!-- Service Key split down for external Postman/BAS -->
+                <path class="edge-base" d="M 755 205 L 755 245" />
+                <path class="edge-flow-purple" d="M 755 205 L 755 245" marker-end="url(#b2-sun)" />
+
+                <g class="node-group" data-step="1" data-info="Global Account (NovaMart): Holds the BTPEA contract and ALL service entitlements (e.g., 4x CF Runtime GB, 1x HANA Cloud, 5x XSUAA).">
+                  <rect class="node-rect-accent" x="15" y="125" width="150" height="80" />
+                  <text x="90" y="155" text-anchor="middle" class="node-title-dark">Global Account</text>
+                  <text x="90" y="173" text-anchor="middle" class="node-sub-dark">NovaMart BTPEA</text>
+                  <text x="90" y="190" text-anchor="middle" class="node-sub-dark">Master Entitlements</text>
+                </g>
+
+                <g class="node-group" data-step="2" data-info="Directory (Procurement): Optional governance folder to organize subaccounts and assign shared entitlements cleanly.">
+                  <rect class="node-rect" x="220" y="125" width="145" height="80" />
+                  <text x="292" y="155" text-anchor="middle" class="node-title">Directory</text>
+                  <text x="292" y="173" text-anchor="middle" class="node-sub">VendorFlow-Dir</text>
+                  <text x="292" y="190" text-anchor="middle" class="node-sub">Quota Allocation</text>
+                </g>
+
+                <g class="node-group" data-step="3" data-info="DEV Subaccount (eu10): Isolated tenant for developers. Has its own IAS trust, Destinations, and Cloud Foundry Org/Space.">
+                  <rect class="node-rect-alt" x="465" y="30" width="155" height="70" />
+                  <text x="542" y="56" text-anchor="middle" class="node-title">Subaccount: DEV</text>
+                  <text x="542" y="74" text-anchor="middle" class="node-sub">Region: eu10 &bull; CF</text>
+                  <text x="542" y="90" text-anchor="middle" class="node-sub">Assigned Quotas</text>
+                </g>
+
+                <g class="node-group" data-step="4" data-info="QA Subaccount: Isolated test landscape synced with S/4HANA QA. Receives .mtar transports via cTMS.">
+                  <rect class="node-rect" x="465" y="130" width="155" height="70" />
+                  <text x="542" y="156" text-anchor="middle" class="node-title">Subaccount: QA</text>
+                  <text x="542" y="174" text-anchor="middle" class="node-sub">UAT &amp; Integration</text>
+                  <text x="542" y="190" text-anchor="middle" class="node-sub">S/4 QA Connected</text>
+                </g>
+
+                <g class="node-group" data-step="5" data-info="PROD Subaccount: Locked-down production landscape! Strict role collections, HA HANA Cloud, Autoscaler, and S/4 PROD.">
+                  <rect class="node-rect-accent" x="465" y="230" width="155" height="70" />
+                  <text x="542" y="256" text-anchor="middle" class="node-title-dark">Subaccount: PROD</text>
+                  <text x="542" y="274" text-anchor="middle" class="node-sub-dark">Live Business Users</text>
+                  <text x="542" y="290" text-anchor="middle" class="node-sub-dark">HA + Strict RBAC</text>
+                </g>
+
+                <g class="node-group" data-step="6" data-info="CF Space (vf-dev): Runtime space inside DEV Subaccount where Service Instances and CAP/UI apps are deployed.">
+                  <rect class="node-rect" x="675" y="30" width="160" height="70" />
+                  <text x="755" y="56" text-anchor="middle" class="node-title">CF Org / Space</text>
+                  <text x="755" y="74" text-anchor="middle" class="node-sub">Space: vf-dev</text>
+                  <text x="755" y="90" text-anchor="middle" class="node-sub">mta.yaml Target</text>
+                </g>
+
+                <g class="node-group" data-step="7" data-info="Service Instances: Actual provisioned resources (xsuaa-vf, hana-hdi-vf, dest-vf, conn-vf) created from Subaccount entitlements.">
+                  <rect class="node-rect-alt" x="675" y="135" width="160" height="70" />
+                  <text x="755" y="161" text-anchor="middle" class="node-title">Service Instances</text>
+                  <text x="755" y="179" text-anchor="middle" class="node-sub">XSUAA &bull; HDI &bull; Dest</text>
+                  <text x="755" y="195" text-anchor="middle" class="node-sub">EventMesh &bull; AI Core</text>
+                </g>
+
+                <g class="node-group" data-step="8" data-info="Service Binding -> VCAP_SERVICES: Binding an app to an instance automatically injects host, clientid, clientsecret, and certs into env var VCAP_SERVICES — zero hardcoded passwords!">
+                  <rect class="node-rect-accent" x="875" y="130" width="130" height="80" />
+                  <text x="940" y="158" text-anchor="middle" class="node-title-dark">CAP / App</text>
+                  <text x="940" y="176" text-anchor="middle" class="node-sub-dark">VCAP_SERVICES</text>
+                  <text x="940" y="194" text-anchor="middle" class="node-sub-dark">(Auto-Injected)</text>
+                </g>
+
+                <g class="node-group" data-step="9" data-info="Service Key: Static JSON credentials (clientid/secret/url) generated manually so EXTERNAL tools (Postman, local cds bind, Python scripts) can call a BTP service.">
+                  <rect class="node-rect" x="675" y="245" width="160" height="65" />
+                  <text x="755" y="272" text-anchor="middle" class="node-title">Service Key (JSON)</text>
+                  <text x="755" y="290" text-anchor="middle" class="node-sub">For Local / Postman</text>
+                </g>
+              </svg>
+            </div>
+            <div class="diagram-inspector">
+              <span data-inspector><strong>Inspector:</strong> Click any block to understand Entitlements vs Instances vs Bindings vs Service Keys.</span>
+            </div>
+          </div>
+
+          <div class="callout callout-sun">
+            <div class="callout-title">&#128161; #1 Beginner Confusion Solved: Instance vs Binding vs Service Key</div>
+            <ul>
+              <li><strong>Entitlement:</strong> Permission for a Subaccount to use a service plan (like having a gym membership limit).</li>
+              <li><strong>Service Instance:</strong> An actual running resource created in a Space/Subaccount (e.g., <code>vendorflow-xsuaa</code>).</li>
+              <li><strong>Service Binding:</strong> Connects a BTP-hosted app (e.g., <code>vendorflow-srv</code>) to that instance &rarr; BTP automatically injects credentials into the app's environment variable <code>VCAP_SERVICES</code>!</li>
+              <li><strong>Service Key:</strong> Creates standalone JSON credentials for <em>external</em> apps (like Postman, your local laptop <code>cds bind</code>, or an external script) that aren't running inside Cloud Foundry.</li>
+            </ul>
+          </div>
+        </article>
+      </section>

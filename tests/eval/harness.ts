@@ -69,14 +69,14 @@ export function makeRunner(mode: Mode): Runner {
     const cfg = loadConfig();                       // throws unless a live provider is configured AND approved
     if (cfg.aiMode !== 'live') throw new Error(`Live mode needs a live provider (AI_RUNTIME_PROVIDER=openai|anthropic, approved). Current mode: ${cfg.aiMode}.`);
     const gw = createGateway(cfg, undefined, false);
-    return { service: new GoalService({ gateway: gw }), provider: gw as unknown as ProviderV2, mode };
+    return { service: new GoalService({ gateway: gw, generalChat: false }), provider: gw as unknown as ProviderV2, mode };
   }
   const base = loadConfig({});                      // clean defaults: ignores the developer's environment
   const mock = new MockProvider();
   const recorder = mode === 'record' ? new RecordingProvider(mock) : undefined;
   const provider: ProviderV2 = mode === 'replay' ? ReplayProvider.fromPath(PATHS.replay) : recorder ?? mock;
   const gw = createGateway(base, provider, false);
-  return { service: new GoalService({ gateway: gw, tier: 'local' }), provider, mode, recorder };
+  return { service: new GoalService({ gateway: gw, tier: 'local', generalChat: false }), provider, mode, recorder };
 }
 
 // ── scoring ─────────────────────────────────────────────────────────────────────────────────

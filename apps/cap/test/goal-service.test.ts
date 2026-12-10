@@ -155,7 +155,7 @@ describe('IntentService integration (goal path) and the capability map', () => {
     assert.equal(multi.status, 'REJECTED'); assert.ok(multi.status === 'REJECTED' && /one company/.test(multi.reason));
   });
   it('the taxonomy lists every task type with an honest executable-today flag', () => {
-    assert.equal(Object.keys(TASK_DESCRIPTIONS).length, 7);
+    assert.equal(Object.keys(TASK_DESCRIPTIONS).length, 8);  // 7 finance task types + general_chat (G2-16b)
     assert.equal(TASK_DESCRIPTIONS.create_dashboard.executableToday, true); assert.equal(TASK_DESCRIPTIONS.compare.executableToday, false);
   });
   it('legacy path still works when a provider is injected (rollback)', async () => {

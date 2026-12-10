@@ -70,6 +70,7 @@ const QUALITY_BADGE: Record<string, { label: string; color: string; bg: string; 
   FULL: { label: 'Verified · Full Answer', color: 'var(--positive)', bg: 'var(--positive-subtle)', border: 'var(--positive-border)' },
   WITH_CAVEATS: { label: 'Completed · With Caveats', color: 'var(--warning)', bg: 'var(--warning-subtle)', border: 'var(--warning-border)' },
   DECLINED: { label: 'Declined Safely', color: 'var(--info)', bg: 'var(--info-subtle)', border: 'var(--info-border)' },
+  CONVERSATION: { label: 'Conversation', color: 'var(--info)', bg: 'var(--info-subtle)', border: 'var(--info-border)' },
 };
 
 export const RunTimeline: React.FC<RunTimelineProps> = ({

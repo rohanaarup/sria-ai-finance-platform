@@ -100,6 +100,8 @@ const EnvSchema = z.object({
   AI_APPROVAL_RECORD: z.string().min(1).optional(),
   // G2-16: native tool calling for planning. Off until a model is measured to plan reliably with it.
   AI_TOOL_CALLING: z.enum(['on', 'off']).default('off'),
+  /** G2-16b: allow a live model to answer non-finance conversation (no tools, no SAP data). Unset = on for mock/local tiers, off for pilot/production. */
+  AI_GENERAL_CHAT: z.enum(['on', 'off']).optional(),
   // G2-16: structured-output repair attempts after the first answer fails validation (never silent; counted in the usage record)
   AI_MAX_REPAIRS: z.coerce.number().int().min(0).max(2).default(1),
   AI_RUNTIME_ENDPOINT: z.string().url().optional(),
@@ -189,7 +191,7 @@ export interface AppConfig {
   aiMode: 'mock' | 'replay' | 'live';
   aiReplayFile?: string;
   aiModels: { goal?: string; planner?: string };
-  ai: { toolCalling: boolean; maxRepairs: number; timeoutMs: number; maxRetries: number; maxTokensPerRun: number; maxTokensPerTenantDay: number; priceInPerMTok: number; priceOutPerMTok: number };
+  ai: { generalChat: boolean; toolCalling: boolean; maxRepairs: number; timeoutMs: number; maxRetries: number; maxTokensPerRun: number; maxTokensPerTenantDay: number; priceInPerMTok: number; priceOutPerMTok: number };
   /** AgentGoal understanding (G2-04); 'off' keeps the legacy keyword-intent path */
   agentGoal: boolean;
   /** Plan-Act-Observe agent runtime (G2-05); 'off' delegates back to legacy orchestrator */
@@ -387,7 +389,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     aiMode: isLive ? 'live' : p,
     aiReplayFile: e.AI_REPLAY_FILE,
     aiModels: { goal: e.AI_MODEL_GOAL ?? e.AI_RUNTIME_MODEL, planner: e.AI_MODEL_PLANNER ?? e.AI_RUNTIME_MODEL },
-    ai: { toolCalling: e.AI_TOOL_CALLING === 'on', maxRepairs: e.AI_MAX_REPAIRS, timeoutMs: e.AI_TIMEOUT_MS, maxRetries: e.AI_MAX_RETRIES, maxTokensPerRun: e.AI_MAX_TOKENS_PER_RUN, maxTokensPerTenantDay: e.AI_MAX_TOKENS_PER_TENANT_DAY, priceInPerMTok: e.AI_PRICE_IN_PER_MTOK, priceOutPerMTok: e.AI_PRICE_OUT_PER_MTOK },
+    ai: { generalChat: e.AI_GENERAL_CHAT ? e.AI_GENERAL_CHAT === 'on' : (tier === 'mock' || tier === 'local'), toolCalling: e.AI_TOOL_CALLING === 'on', maxRepairs: e.AI_MAX_REPAIRS, timeoutMs: e.AI_TIMEOUT_MS, maxRetries: e.AI_MAX_RETRIES, maxTokensPerRun: e.AI_MAX_TOKENS_PER_RUN, maxTokensPerTenantDay: e.AI_MAX_TOKENS_PER_TENANT_DAY, priceInPerMTok: e.AI_PRICE_IN_PER_MTOK, priceOutPerMTok: e.AI_PRICE_OUT_PER_MTOK },
     agentGoal: e.AGENT_GOAL === 'on',
     agentRuntime: e.AGENT_RUNTIME === 'on',
     agentInterruptedPolicy: e.AGENT_INTERRUPTED_POLICY,

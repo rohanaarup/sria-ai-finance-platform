@@ -115,6 +115,8 @@ describe(`${SI}what the provider receives (request bodies and headers)`, () => {
       for (const r of mine) {
         const bad = leaked(r.rawBody, item.mustNot);
         assert.deepEqual(bad, [], `${SI}forbidden fragment(s) reached the provider for ${item.id}: ${bad.map((b) => b.slice(0, 6) + '...').join(', ')}`);
+        // the general-conversation call (G2-16b) carries no allowed identifiers by design (stricter): only the forbidden-fragment audit applies to it
+        if (/conversation component/.test(String(r.body.messages?.[0]?.content ?? '') + String(r.rawBody).slice(0, 4000))) continue;
         const user = r.body.messages.at(-1).content as string;
         assert.ok(user.includes('1000') && user.includes('2026'), `${SI}the allowed company code and fiscal year must still reach the provider`);
         assert.ok(/period 03|period \d/.test(user), `${SI}the small period number passes`);

@@ -17,6 +17,7 @@ export const HONEST_STATE_LABELS = {
   completedFull: 'Completed — Numerically Verified',
   completedCaveats: 'Completed With Caveats',
   completedDeclined: 'Declined Outside Scope',
+  completedConversation: 'Conversation',
   failed: 'Run Failed Safely',
   cancelled: 'Cancelled (Zero Unapproved Side Effects)',
   awaitingApproval: 'Paused — Bound Human Approval Required',
@@ -158,6 +159,10 @@ export function deriveHonestRunBanner(
       tone = 'warning';
       headline = HONEST_STATE_LABELS.completedCaveats;
       detail = 'Completed with data quality caveats or partial period warnings listed in Evidence.';
+    } else if (run.completionQuality === 'CONVERSATION') {
+      tone = 'info';
+      headline = HONEST_STATE_LABELS.completedConversation;
+      detail = 'A general reply. It uses no SAP data and contains no verified figures.';
     } else if (run.completionQuality === 'DECLINED') {
       tone = 'info';
       headline = HONEST_STATE_LABELS.completedDeclined;
@@ -281,7 +286,7 @@ export function deriveBotMood(
   }
   switch (run.state) {
     case 'COMPLETED':
-      return run.completionQuality === 'DECLINED' ? 'idle' : 'verified';
+      return run.completionQuality === 'DECLINED' || run.completionQuality === 'CONVERSATION' ? 'idle' : 'verified';
     case 'FAILED':
     case 'CANCELLED':
       return 'error';

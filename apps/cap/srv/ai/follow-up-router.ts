@@ -139,6 +139,10 @@ export class FollowUpRouter {
       sync: true
     });
 
+    if (view.completionQuality === 'CONVERSATION' && view.finalAnswer) {
+      // G2-16b: a greeting or general question is answered as conversation; it changes nothing on the open dashboard
+      return { type: 'UNSUPPORTED', reusedExistingData: true, message: view.finalAnswer };
+    }
     if (view.completionQuality === 'DECLINED' || view.goal?.['taskType'] === 'unsupported') {
       const rawMsg = view.finalAnswer || 'Follow-up request is not supported.';
       return {

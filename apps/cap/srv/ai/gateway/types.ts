@@ -58,7 +58,7 @@ export interface ToolCall { name: string; arguments: Record<string, unknown> }
 
 export interface ChatMessage { role: 'user' | 'assistant'; content: string }
 
-export type LLMTask = 'goal_understanding' | 'planning' | 'response_grounding' | 'context_compaction';
+export type LLMTask = 'goal_understanding' | 'planning' | 'response_grounding' | 'context_compaction' | 'general_chat';
 
 /** What a caller asks the gateway for. */
 export interface LLMRequest<T = unknown> {

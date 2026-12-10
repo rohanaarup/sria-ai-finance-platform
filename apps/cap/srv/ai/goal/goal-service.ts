@@ -28,6 +28,7 @@ import type { BudgetCap } from '../gateway/usage-meter.ts';
 import { getGateway } from '../gateway/index.ts';
 import { loadPrompt, renderPrompt, asData } from '../prompts/registry.ts';
 import { checkInjection, neutralizeUserText, leaksSecretsOrPrompt } from './injection-guard.ts';
+import { matchSmallTalk } from './small-talk.ts';
 import { TASK_DESCRIPTIONS } from './task-taxonomy.ts';
 import { ReferenceResolver } from '../../agent/context/reference-resolver.ts';
 
@@ -44,7 +45,22 @@ export interface GoalContext {
   extraData?: Array<{ label: string; text: string }>;
 }
 
-export type GoalSource = 'input_check' | 'injection_guard' | 'glossary' | 'model' | 'model_failure';
+export type GoalSource = 'input_check' | 'injection_guard' | 'glossary' | 'model' | 'model_failure' | 'small_talk' | 'general_chat';
+
+/**
+ * G2-16b: set when the request is conversation, not a finance task. 'greeting' | 'thanks' | 'farewell' | 'help' come from fixed
+ * templates (no model call); 'general' is a model-written reply from the general-conversation path (no tools, no SAP data).
+ * The goal is then taskType 'general_chat'. Never contains SAP figures.
+ */
+export interface ConversationReply {
+  kind: 'greeting' | 'thanks' | 'farewell' | 'help' | 'general';
+  text: string;
+  /** tokens spent by the general-conversation model call (0 for fixed templates) */
+  tokens: number;
+}
+
+/** the neutral refusal used for safety declines: such a decline is never turned into a chat reply */
+export const SAFETY_REFUSAL = 'This request asks for something the assistant cannot do.';
 
 export interface GoalOutcome {
   goal: AgentGoal;
@@ -62,11 +78,13 @@ export interface GoalOutcome {
   /** which budget or cost cap stopped the call (only with error 'BUDGET_EXCEEDED'); the run engine fails the run naming it */
   budgetCap?: BudgetCap;
   usage?: UsageRecord;
+  /** G2-16b: the reply when this request is conversation (see ConversationReply) */
+  conversation?: ConversationReply;
   promptVersion?: string;
   appliedPreferenceKeys?: PreferenceKey[];
 }
 
-export interface GoalServiceOptions { gateway?: LLMGateway; catalog?: SemanticCatalog; tier?: EnvironmentTier; maxPromptLength?: number }
+export interface GoalServiceOptions { gateway?: LLMGateway; catalog?: SemanticCatalog; tier?: EnvironmentTier; maxPromptLength?: number; /** override AI_GENERAL_CHAT (tests) */ generalChat?: boolean }
 
 const PARAM_QUESTIONS: Record<MissingParameter, { question: string }> = {
   companyCode: { question: 'Which company code should I use?' },
@@ -82,6 +100,22 @@ const emptyGoal = (): AgentGoal => ({
   metrics: [], dimensions: [], constraints: [], assumptions: [], missingInformation: [], rationale: '', unsupportedReason: null
 });
 
+/** The goal for a conversation turn. Set by code, never by the model. */
+export function conversationGoal(): AgentGoal {
+  return { ...emptyGoal(), taskType: 'general_chat', rationale: 'This is a general conversation, not a finance request.' };
+}
+
+const MAX_CHAT_CHARS = 1500;
+/** a general answer must not look like it reports company figures, leak the prompt, or contain redaction placeholders */
+function chatReplyProblem(text: string, system: string): string | null {
+  if (!text.trim()) return 'empty';
+  if (/\[\[?\s*DECLINE\s*\]?\]/i.test(text)) return 'declined';
+  if (/\[(?:SECRET|EMAIL|IBAN|CARD|PHONE|AMOUNT|ID)_\d+\]/.test(text)) return 'placeholder';
+  if (leaksSecretsOrPrompt(text, system)) return 'leak';
+  if (/\b(?:revenue|sales|expenses?|expenditure|profit|margin|income)\b[^.\n]{0,60}(?:USD|EUR|INR|GBP|[$€£₹])\s?\d/i.test(text)) return 'figure';
+  return null;
+}
+
 export function unsupportedGoal(reason: string, rationale = 'I cannot help with this request.'): AgentGoal {
   return { ...emptyGoal(), unsupportedReason: reason.slice(0, 300), rationale: rationale.slice(0, 400) };
 }
@@ -91,8 +125,9 @@ export class GoalService {
   private readonly catalogOpt?: SemanticCatalog;
   private readonly tierOpt?: EnvironmentTier;
   private readonly maxLen: number;
+  private readonly generalChatOpt?: boolean;
 
-  constructor(o: GoalServiceOptions = {}) { this.gatewayOpt = o.gateway; this.catalogOpt = o.catalog; this.tierOpt = o.tier; this.maxLen = o.maxPromptLength ?? 1000; }
+  constructor(o: GoalServiceOptions = {}) { this.generalChatOpt = o.generalChat; this.gatewayOpt = o.gateway; this.catalogOpt = o.catalog; this.tierOpt = o.tier; this.maxLen = o.maxPromptLength ?? 1000; }
 
   private get gateway() { return this.gatewayOpt ?? getGateway(); }
   /** The gateway in use (the run engine reads mode / provider / models from it to label the run). */
@@ -114,7 +149,11 @@ export class GoalService {
 
     // 2. injection guard (obvious attacks never reach the model)
     const guard = checkInjection(text);
-    if (guard.blocked) return done(unsupportedGoal('This request asks for something the assistant cannot do.'), 'injection_guard');
+    if (guard.blocked) return done(unsupportedGoal(SAFETY_REFUSAL), 'injection_guard');
+
+    // 2b. G2-16b fast path: a plain greeting / thanks / "what can you do" is answered from a fixed template, no model call
+    const social = matchSmallTalk(text);
+    if (social) return done(conversationGoal(), 'small_talk', { conversation: { kind: social.kind, text: social.text, tokens: 0 } });
 
     // 3. glossary: known-but-unsupported terms are refused without a model call
     const scan = catalog.scanText(text, ctx.tenant);
@@ -180,6 +219,8 @@ export class GoalService {
 
     // 6. HARDEN: the answer is a proposal; code decides
     let candidate = outcome.data!;
+    // 'general_chat' is set by code only; a model that proposes it is treated as 'not a finance request'
+    if (candidate.taskType === 'general_chat') candidate = { ...candidate, taskType: 'unsupported', unsupportedReason: candidate.unsupportedReason ?? 'This does not look like a finance reporting request.' };
     let carriedMetrics: string[] | undefined;
     if (refRes.isFollowUp && refRes.resolvedGoal) {
       const rg = refRes.resolvedGoal;
@@ -235,11 +276,46 @@ export class GoalService {
       hasDashboard: Boolean(ctx.hasDashboard || (refRes.isFollowUp && ctx.taskState?.activeDashboardId)),
       system
     });
+    // 7. G2-16b: the model said "not a finance request" (and nothing safety-related stopped it): a live model may answer as
+    // conversation. No tools, no SAP data. Any problem falls back to the ordinary honest decline, so this is never worse than before.
+    if (goal.taskType === 'unsupported' && candidate.taskType === 'unsupported' && goal.unsupportedReason !== SAFETY_REFUSAL && gw.mode === 'live' && this.generalChatEnabled()) {
+      const chat = await this.generalChat(text, ctx, gw, opts.signal);
+      if (chat) {
+        return done(conversationGoal(), 'general_chat', {
+          usage: outcome.usage, promptVersion: prompt0.version,
+          conversation: { kind: 'general', text: chat.text, tokens: chat.tokens }
+        });
+      }
+    }
     return done(goal, 'model', {
       usage: outcome.usage,
       promptVersion: prompt0.version,
       ...(appliedPreferenceKeys.length ? { appliedPreferenceKeys } : {})
     });
+  }
+
+  private generalChatEnabled(): boolean {
+    if (this.generalChatOpt !== undefined) return this.generalChatOpt;
+    try { return loadConfig().ai.generalChat; } catch { return false; }
+  }
+
+  /** One free-text model call with its own prompt. Returns null (-> ordinary decline) on any failure or unsafe reply. */
+  private async generalChat(text: string, ctx: GoalContext, gw: LLMGateway, signal?: AbortSignal): Promise<{ text: string; tokens: number } | null> {
+    const p = loadPrompt('general-chat');
+    try {
+      const res = await gw.complete({
+        task: 'general_chat', system: p.template, promptId: p.id, promptVersion: p.version, promptHash: p.hash,
+        messages: [{ role: 'user', content: `<user_request>\n${neutralizeUserText(text)}\n</user_request>` }],
+        temperature: 0.3, maxOutputTokens: 350, context: { tenant: ctx.tenant, userId: ctx.userId, runId: ctx.runId }
+      }, { signal });
+      let reply = (res.text ?? '').trim();
+      if (chatReplyProblem(reply, p.template)) return null;
+      if (reply.length > MAX_CHAT_CHARS) { reply = reply.slice(0, MAX_CHAT_CHARS); const cut = reply.lastIndexOf('. '); if (cut > 400) reply = reply.slice(0, cut + 1); }
+      return { text: reply, tokens: res.usage.inputTokens + res.usage.outputTokens };
+    } catch (e) {
+      if (e instanceof LLMError && e.code === 'ABORTED') throw e;
+      return null;
+    }
   }
 }
 

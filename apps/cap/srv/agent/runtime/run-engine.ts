@@ -67,6 +67,7 @@ import type { GetFinanceMetricsResult } from '../../ai/tools/get-finance-metrics
 import { createGovernedToolRegistry } from '../tools/index.ts';
 import { resolveSkillForGoal } from '../skills/skill-registry.ts';
 import { GoalService } from '../../ai/goal/goal-service.ts';
+import type { ConversationReply } from '../../ai/goal/goal-service.ts';
 import { TASK_DESCRIPTIONS } from '../../ai/goal/task-taxonomy.ts';
 import { LLMError } from '../../ai/gateway/types.ts';
 import type { LLMGateway } from '../../ai/gateway/llm-gateway.ts';
@@ -186,6 +187,8 @@ interface StoredStepState {
 }
 
 interface InternalRunRecord {
+  /** G2-16b: the conversation reply for a general_chat goal (in memory only; the run finishes in the same pass) */
+  conversationReply?: ConversationReply;
   runId: string;
   conversationId: string | null;
   tenantId: string;
@@ -1473,6 +1476,10 @@ export class RunEngine {
           if (outcome.source === 'model') {
             record.budgets.checkAndRecordModelCall(tok);
           }
+          if (outcome.source === 'general_chat') {
+            record.budgets.checkAndRecordModelCall(tok + (outcome.conversation?.tokens ?? 0));
+          }
+          record.conversationReply = outcome.conversation;
           if (outcome.source === 'model_failure' && outcome.error) {
             // A token or USD cap stops the run part-way with a reason naming the cap (not a polite decline).
             if (outcome.error === 'BUDGET_EXCEEDED') {
@@ -1546,6 +1553,27 @@ export class RunEngine {
             missing: record.clarificationQuestions.map((q) => q.parameter)
           });
           this._tracer.endSpan(runSpan, 'OK', undefined, { 'run.paused': 'AWAITING_USER' });
+          return this._toView(record);
+        }
+
+        // G2-16b: conversation (greeting, thanks, general question). Answered without a plan, tools or SAP data, and labelled
+        // as such (completionQuality CONVERSATION). A reply that was not produced by the conversation path is never trusted here.
+        if (record.goal.taskType === 'general_chat' && record.conversationReply?.text) {
+          const reply = record.conversationReply;
+          await this._transition(record, 'RESPONDING', 'Replying to a conversational message.');
+          record.completionQuality = 'CONVERSATION';
+          record.finalAnswer = reply.text;
+          await this._eventBus.emit({
+            runId: record.runId,
+            tenantId: record.tenantId,
+            type: 'response.composed',
+            status: 'RESPONDING',
+            summary: reply.text,
+            outputDigest: { completionQuality: 'CONVERSATION', conversationKind: reply.kind, modelUsed: reply.tokens > 0 },
+            budget: record.budgets.snapshot(),
+            visibility: 'user'
+          });
+          await this._finalizeCompleted(record, runSpan, 'Answered a conversational message.');
           return this._toView(record);
         }
 

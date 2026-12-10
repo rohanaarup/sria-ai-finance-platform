@@ -55,3 +55,4 @@ reports/
 
 # Private signed approval records (never commit)
 docs/ai/*.local.md
+.env.live-ollama
