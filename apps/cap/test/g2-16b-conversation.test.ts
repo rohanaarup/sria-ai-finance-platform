@@ -164,6 +164,7 @@ describe('RunEngine: a conversation run', () => {
     assert.match(view.finalAnswer ?? '', /SRIA/);
     assert.equal(view.steps.length, 0);
     assert.equal(view.modelInfo?.tokens, 0);
+    assert.equal(view.modelInfo?.conversationBy, 'template');
     assert.equal(p.seen.length, 0);
     const events = await bus.getEvents(view.runId, { maxVisibility: 'admin' });
     assert.ok(events.some((e) => e.type === 'response.composed'));
@@ -178,6 +179,7 @@ describe('RunEngine: a conversation run', () => {
     assert.equal(view.finalAnswer, 'Boil the rice for about 12 minutes.');
     assert.equal(view.steps.length, 0);
     assert.equal(view.modelInfo?.mode, 'live');
+    assert.equal(view.modelInfo?.conversationBy, 'model');
     assert.ok((view.modelInfo?.tokens ?? 0) >= 70, `tokens ${view.modelInfo?.tokens}`);
   });
 

@@ -3239,7 +3239,8 @@ export class RunEngine {
       costUsd: Math.max(0, meter?.costUsdByRun?.(record.runId) ?? 0),
       tokens: Math.max(0, Math.round(meter?.tokensUsedByRun?.(record.runId) ?? 0)),
       safeMode: reasons.length > 0,
-      ...(reasons.length > 0 ? { safeModeReason: reasons.join('; ').slice(0, 300) } : {})
+      ...(reasons.length > 0 ? { safeModeReason: reasons.join('; ').slice(0, 300) } : {}),
+      ...(record.conversationReply ? { conversationBy: record.conversationReply.tokens > 0 ? ('model' as const) : ('template' as const) } : {})
     };
   }
 

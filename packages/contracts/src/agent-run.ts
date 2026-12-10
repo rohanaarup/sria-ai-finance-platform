@@ -133,7 +133,9 @@ export const ModelInfoSchema = z.object({
   costUsd: z.number().nonnegative(),
   tokens: z.number().int().nonnegative(),
   safeMode: z.boolean(),
-  safeModeReason: z.string().max(300).optional()
+  safeModeReason: z.string().max(300).optional(),
+  /** G2-16b: for a CONVERSATION run, whether the reply came from a fixed template or was written by the language model */
+  conversationBy: z.enum(['template', 'model']).optional()
 }).strict();
 export type ModelInfo = z.infer<typeof ModelInfoSchema>;
 

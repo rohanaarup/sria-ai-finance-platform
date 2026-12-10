@@ -159,7 +159,7 @@ export const ConversationCanvas: React.FC<ConversationCanvasProps> = ({
   const isFollowUpReady = Boolean(run && run.state === 'COMPLETED');
   /** G2-16b: a greeting or general question: shown as a plain reply, without the finance task header or intent card */
   const isConversation = run?.completionQuality === 'CONVERSATION';
-  const conversationUsedModel = (run?.modelInfo?.tokens ?? 0) > 0;
+  const conversationUsedModel = run?.modelInfo?.conversationBy === 'model';
 
   const submitChat = (e?: React.FormEvent) => {
     e?.preventDefault();
