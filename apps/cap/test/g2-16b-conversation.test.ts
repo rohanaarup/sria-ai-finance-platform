@@ -51,10 +51,10 @@ const gw = (provider: ProviderV2) => new LLMGateway({
 });
 
 describe('small-talk fast path', () => {
-  const yes = ['hello myan', 'hii bro', 'Hi!', 'hey there', 'HELLO', 'heyyy', 'hello sria', 'good morning', 'Good evening team', 'thanks', 'thank you so much', 'thx bro', 'bye', 'see you later', 'what can you do', 'who are you?', 'help', 'how are you'];
+  const yes = ['hello myan', 'hii bro', 'Hi!', 'hey there', 'HELLO', 'heyyy', 'hello sria', 'good morning', 'Good evening team', 'thanks', 'thank you so much', 'thx bro', 'bye', 'see you later', 'what can you do', 'what can you do for me?', 'what can u do', 'how can you help me today', 'who are you?', 'help', 'how are you'];
   const no = [
     'hello show revenue for 1000 in 2026', 'hi, what is revenue', 'hello tell me a joke', 'how to cook rice?', 'hi 1000', 'hii bro what is the expense',
-    'show me expenses', 'hello hello hello hello hello hello', 'what is this week expenditure', '', '   ', 'thanks for the revenue report for 1000', 'hi please compare 1000 and 2000'
+    'show me expenses', 'hello hello hello hello hello hello', 'what is this week expenditure', '', '   ', 'thanks for the revenue report for 1000', 'hi please compare 1000 and 2000', 'what can you do for company 1000 in 2026', 'em ra rey'
   ];
   for (const t of yes) it(`recognises "${t}"`, () => { const m = matchSmallTalk(t); assert.ok(m, t); assert.ok(m!.text.length > 10); });
   for (const t of no) it(`leaves "${t}" to the normal flow`, () => assert.equal(matchSmallTalk(t), null));

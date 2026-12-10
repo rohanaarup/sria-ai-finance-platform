@@ -55,10 +55,13 @@ export function matchSmallTalk(text: string): SmallTalkMatch | null {
   const raw = (text ?? '').trim();
   if (!raw || raw.length > 60) return null;
   const tokens = normalise(raw);
-  if (!tokens.length || tokens.length > 5) return null;
+  if (!tokens.length || tokens.length > 7) return null;
   const joined = tokens.join(' ');
 
   // identity / capability questions
+  if (/^(what|how) (can|could|do|does|would) (you|u|sria|this bot|this tool|this) (really )?(do|help|offer|assist)( me| for me| with| me with| us| here| today| please){0,2}$/.test(joined)) {
+    return { kind: 'help', text: REPLIES.help };
+  }
   if (/^(who are you|what are you|who r u|what do you do|what can you do|what can you help with|what can you help me with|how can you help|how can you help me|what is sria|what is this|help|help me|menu|options)$/.test(joined)) {
     return { kind: 'help', text: REPLIES.help };
   }
