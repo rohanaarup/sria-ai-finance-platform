@@ -42,6 +42,7 @@ export * from './eval-case.js';
 
 // G2-05: Agent runtime, plans, and structured event stream
 export * from './agent-run.js';
+export * from './rationale.js';
 export * from './plan.js';
 export * from './agent-event.js';
 

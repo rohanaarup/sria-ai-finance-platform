@@ -15,6 +15,8 @@
 import { z } from 'zod';
 import { ReferenceSchema } from '@sria/contracts';
 import { parseAllowedHosts, invalidHostPatterns, hostMatchesAllowlist } from './egress.ts';
+import { checkApprovalRecord, resolveApprovalPath } from './ai-approval.ts';
+import { resolveAiApiKey, isLoopbackEndpoint, DEFAULT_AI_KEY_ALIAS } from './ai-key.ts';
 
 export const ENVIRONMENT_TIERS = ['mock', 'local', 'pilot', 'production'] as const;
 export type EnvironmentTier = (typeof ENVIRONMENT_TIERS)[number];
@@ -91,7 +93,15 @@ const EnvSchema = z.object({
   SLO_MAX_TOOL_ERROR_RATE: z.coerce.number().min(0).max(1).default(0.05),
   SLO_MIN_COMPLETION_RATE: z.coerce.number().min(0).max(1).default(0.9),
   EVAL_GATE_MODE: z.enum(['enforce', 'report_only']).default('enforce'),
-  AI_RUNTIME_API_KEY: z.string().min(1).optional(),
+  // G2-16: the key itself is NOT read here (never held in AppConfig). Only the alias is: the key is resolved from the secret source
+  // when a provider is created (env var named by the alias, or the file of that name under SECRET_FILE_DIR).
+  AI_RUNTIME_API_KEY_ALIAS: z.string().regex(/^[A-Za-z][A-Za-z0-9_.-]{0,99}$/, 'secret alias').default(DEFAULT_AI_KEY_ALIAS),
+  // G2-16: path of the signed approval record (default docs/ai/PROVIDER-APPROVAL.md at the repository root); lets tests point at temp records
+  AI_APPROVAL_RECORD: z.string().min(1).optional(),
+  // G2-16: native tool calling for planning. Off until a model is measured to plan reliably with it.
+  AI_TOOL_CALLING: z.enum(['on', 'off']).default('off'),
+  // G2-16: structured-output repair attempts after the first answer fails validation (never silent; counted in the usage record)
+  AI_MAX_REPAIRS: z.coerce.number().int().min(0).max(2).default(1),
   AI_RUNTIME_ENDPOINT: z.string().url().optional(),
   AI_RUNTIME_MODEL: z.string().min(1).optional(),
   CORS_ALLOWED_ORIGINS: z.string().optional(),
@@ -165,7 +175,12 @@ export interface AppConfig {
   /** G2-14: embedded BI capability (off by default; link-out does not depend on it). */
   biEmbed: { enabled: boolean; provider: 'stub'; ttlSeconds: number };
   aiProvider: 'mock' | 'replay' | 'openai' | 'anthropic' | 'azure-openai' | 'gemini-api';
-  aiApiKey?: string;
+  /** G2-16: alias under which the live provider key is looked up in the secret source. The key itself is never held here. */
+  aiKeyAlias: string;
+  /** G2-16: true when a key is not required (self-hosted model on a loopback endpoint in the mock/local tiers) */
+  aiKeyOptional: boolean;
+  /** G2-16: state of docs/ai/PROVIDER-APPROVAL.md as read at load time (read-only; people sign it, code never does) */
+  aiApproval: { path: string; complete: boolean; problems: string[] };
   aiEndpoint?: string;
   aiModel?: string;
   /** G2-04 */
@@ -174,7 +189,7 @@ export interface AppConfig {
   aiMode: 'mock' | 'replay' | 'live';
   aiReplayFile?: string;
   aiModels: { goal?: string; planner?: string };
-  ai: { timeoutMs: number; maxRetries: number; maxTokensPerRun: number; maxTokensPerTenantDay: number; priceInPerMTok: number; priceOutPerMTok: number };
+  ai: { toolCalling: boolean; maxRepairs: number; timeoutMs: number; maxRetries: number; maxTokensPerRun: number; maxTokensPerTenantDay: number; priceInPerMTok: number; priceOutPerMTok: number };
   /** AgentGoal understanding (G2-04); 'off' keeps the legacy keyword-intent path */
   agentGoal: boolean;
   /** Plan-Act-Observe agent runtime (G2-05); 'off' delegates back to legacy orchestrator */
@@ -297,11 +312,28 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   }
   const p = e.AI_RUNTIME_PROVIDER;
   const isLive = p !== 'mock' && p !== 'replay';
+  const aiApproval = { path: resolveApprovalPath(e.AI_APPROVAL_RECORD), complete: false, problems: [] as string[] };
+  { const chk = checkApprovalRecord(aiApproval.path); aiApproval.complete = chk.complete; aiApproval.problems = chk.problems; }
+  // A self-hosted model on this machine needs no key in the mock/local tiers; anything else does.
+  const aiKeyOptional = isLive && (tier === 'mock' || tier === 'local') && isLoopbackEndpoint(e.AI_RUNTIME_ENDPOINT);
   if (isLive) {
     if (p === 'azure-openai' || p === 'gemini-api') problems.push(`AI_RUNTIME_PROVIDER=${p} has no adapter yet; use 'openai' (any OpenAI-compatible endpoint) or 'anthropic'`);
     if (e.AI_PROVIDER_APPROVED !== 'true') problems.push(`AI_RUNTIME_PROVIDER=${p} is a live provider and may not start until it is approved: record the approval in docs/ai/PROVIDER-APPROVAL.md, then set AI_PROVIDER_APPROVED=true`);
-    if (!e.AI_RUNTIME_API_KEY) problems.push(`AI_RUNTIME_API_KEY is required when AI_RUNTIME_PROVIDER=${p} (set it in the secret store or a local .env, never in git)`);
+    if (e.AI_PROVIDER_APPROVED === 'true' && !aiApproval.complete) {
+      problems.push(`AI_PROVIDER_APPROVED=true but the approval record is not complete (${aiApproval.problems.join('; ')}): a person must complete and sign docs/ai/PROVIDER-APPROVAL.md first`);
+    }
+    // Presence check only: the value is not kept (the key is resolved again, lazily, when the provider is created).
+    if (!aiKeyOptional && !resolveAiApiKey({ secrets: { source: e.SECRET_SOURCE, fileDir: e.SECRET_FILE_DIR }, aiKeyAlias: e.AI_RUNTIME_API_KEY_ALIAS }, env)) {
+      problems.push(`The AI provider key is required when AI_RUNTIME_PROVIDER=${p}: provide it in the secret source under the alias ${e.AI_RUNTIME_API_KEY_ALIAS} (never in git)`);
+    }
+    if (e.AI_RUNTIME_ENDPOINT && (tier === 'pilot' || tier === 'production') && new URL(e.AI_RUNTIME_ENDPOINT).protocol !== 'https:') {
+      problems.push(`APP_ENV_TIER=${tier} requires an https AI_RUNTIME_ENDPOINT`);
+    }
     if (p === 'openai' && !e.AI_RUNTIME_ENDPOINT) problems.push('AI_RUNTIME_ENDPOINT is required for AI_RUNTIME_PROVIDER=openai (for example your provider base URL ending in /v1)');
+    // USD caps need a price to mean anything: with both prices 0 every call costs "$0" and the caps could never fire.
+    if (!isLoopbackEndpoint(e.AI_RUNTIME_ENDPOINT) && e.AI_PRICE_IN_PER_MTOK === 0 && e.AI_PRICE_OUT_PER_MTOK === 0) {
+      problems.push('AI_PRICE_IN_PER_MTOK and AI_PRICE_OUT_PER_MTOK are both 0 for a live provider: the USD cost caps (COST_CAP_PER_RUN_USD, COST_CAP_TENANT_DAILY_USD) would never fire and cost would read as free; set the prices from your provider price list');
+    }
     if (!(e.AI_MODEL_GOAL ?? e.AI_RUNTIME_MODEL)) problems.push('AI_RUNTIME_MODEL (or AI_MODEL_GOAL) is required for a live provider; no model is chosen by default');
   }
   if (p === 'replay' && !e.AI_REPLAY_FILE) problems.push('AI_REPLAY_FILE is required when AI_RUNTIME_PROVIDER=replay');
@@ -312,7 +344,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   // G2-15 secret handling and telemetry transport rules
   if (e.SECRET_SOURCE === 'file' && !e.SECRET_FILE_DIR) problems.push('SECRET_FILE_DIR is required when SECRET_SOURCE=file');
   // Applies only when something actually needs a platform credential (a lakehouse endpoint or an authenticated telemetry endpoint).
-  const needsPlatformSecret = Object.keys(fabricEndpoints).length > 0 || Boolean(e.TELEMETRY_AUTH_REF);
+  const needsPlatformSecret = Object.keys(fabricEndpoints).length > 0 || Boolean(e.TELEMETRY_AUTH_REF) || (isLive && !aiKeyOptional);
   if ((tier === 'pilot' || tier === 'production') && e.SECRET_SOURCE === 'env' && e.SECRET_ENV_EXCEPTION !== 'true' && needsPlatformSecret) {
     problems.push(`APP_ENV_TIER=${tier} cannot read platform credentials from environment variables: use SECRET_SOURCE=file with a managed secret store mount, or record an explicit exception with SECRET_ENV_EXCEPTION=true`);
   }
@@ -346,14 +378,16 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     datasphereSlot: e.DATASPHERE_SLOT === 'on',
     biEmbed: { enabled: e.BI_EMBED === 'on', provider: e.BI_EMBED_PROVIDER, ttlSeconds: e.BI_EMBED_TTL_SECONDS },
     aiProvider: e.AI_RUNTIME_PROVIDER,
-    aiApiKey: e.AI_RUNTIME_API_KEY,
+    aiKeyAlias: e.AI_RUNTIME_API_KEY_ALIAS,
+    aiKeyOptional,
+    aiApproval,
     aiEndpoint: e.AI_RUNTIME_ENDPOINT,
     aiModel: e.AI_RUNTIME_MODEL,
     aiApproved: e.AI_PROVIDER_APPROVED === 'true',
     aiMode: isLive ? 'live' : p,
     aiReplayFile: e.AI_REPLAY_FILE,
     aiModels: { goal: e.AI_MODEL_GOAL ?? e.AI_RUNTIME_MODEL, planner: e.AI_MODEL_PLANNER ?? e.AI_RUNTIME_MODEL },
-    ai: { timeoutMs: e.AI_TIMEOUT_MS, maxRetries: e.AI_MAX_RETRIES, maxTokensPerRun: e.AI_MAX_TOKENS_PER_RUN, maxTokensPerTenantDay: e.AI_MAX_TOKENS_PER_TENANT_DAY, priceInPerMTok: e.AI_PRICE_IN_PER_MTOK, priceOutPerMTok: e.AI_PRICE_OUT_PER_MTOK },
+    ai: { toolCalling: e.AI_TOOL_CALLING === 'on', maxRepairs: e.AI_MAX_REPAIRS, timeoutMs: e.AI_TIMEOUT_MS, maxRetries: e.AI_MAX_RETRIES, maxTokensPerRun: e.AI_MAX_TOKENS_PER_RUN, maxTokensPerTenantDay: e.AI_MAX_TOKENS_PER_TENANT_DAY, priceInPerMTok: e.AI_PRICE_IN_PER_MTOK, priceOutPerMTok: e.AI_PRICE_OUT_PER_MTOK },
     agentGoal: e.AGENT_GOAL === 'on',
     agentRuntime: e.AGENT_RUNTIME === 'on',
     agentInterruptedPolicy: e.AGENT_INTERRUPTED_POLICY,

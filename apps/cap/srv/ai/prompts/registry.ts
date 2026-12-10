@@ -41,7 +41,11 @@ export function listPrompts(): LoadedPrompt[] {
   return readdirSync(DIR).filter((f) => /\.v\d+\.md$/.test(f)).map(parse);
 }
 
-/** Load the newest version of a prompt id (or an exact version). Throws if it does not exist. */
+/**
+ * Load the newest version of a prompt id (or an exact version). Throws if it does not exist.
+ * Older versions stay on disk and stay loadable by exact version (G2-16: agent-planning 2.0.0 is the
+ * current one; 1.0.0 is kept so earlier runs can be traced to the exact prompt that produced them).
+ */
 export function loadPrompt(id: string, version?: string): LoadedPrompt {
   const key = `${id}@${version ?? 'latest'}`;
   const hit = cache.get(key);

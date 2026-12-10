@@ -27,6 +27,7 @@ entity AgentRuns : cuid, managed {
   contextUsedJson   : LargeString;
   planPreviewJson   : LargeString;
   policyDecisionsJson : LargeString;
+  modelInfoJson     : LargeString;
   pausedReason      : String(400);
   traceId           : String(64);
   startedAt         : Timestamp;

@@ -1,13 +1,11 @@
 import React from 'react';
 import {
   Activity,
-  AlertTriangle,
   Ban,
   CheckCircle2,
   GitBranch,
   Loader2,
   Radio,
-  ShieldAlert,
   XCircle,
 } from 'lucide-react';
 import type {
@@ -30,6 +28,8 @@ import { PlanPreview } from './PlanPreview';
 import { ApprovalCard } from './ApprovalCard';
 import { RunControls } from './RunControls';
 import { ContextUsed } from '../memory/ContextUsed';
+import { ModelBadge, RunFailureNotice, SafeModeBanner } from './ModelInfoPanel';
+import { collectStepRationales } from './workspace-format';
 
 export interface RunTimelineProps {
   run: AgentRunView | null;
@@ -98,6 +98,8 @@ export const RunTimeline: React.FC<RunTimelineProps> = ({
       argsByStep.set(ev.stepId, ev.tool.argsRedacted);
     }
   }
+
+  const rationales = collectStepRationales(run, events);
 
   const comparisonArtifact = run?.artifacts?.['comparison'] as ComparisonResult | undefined;
   const varianceArtifact = run?.artifacts?.['variance'] as ExplainVarianceResult | undefined;
@@ -211,6 +213,10 @@ export const RunTimeline: React.FC<RunTimelineProps> = ({
         </div>
       </div>
 
+      {/* G2-16 model badge (MOCK / REPLAY / LIVE), cost estimate and safe-mode banner */}
+      {run && <ModelBadge run={run} />}
+      <SafeModeBanner run={run} events={events} />
+
       {/* Budget meter bar */}
       {usage && (
         <div
@@ -242,6 +248,7 @@ export const RunTimeline: React.FC<RunTimelineProps> = ({
           runId={run.runId}
           revision={run.revisions.length}
           preview={run.planPreview}
+          rationales={rationales}
           planApproval={run.pendingApprovals?.find((a) => a.stepId === 'plan_preview') ?? null}
           onApprove={onApproveStep}
           onReject={onRejectStep}
@@ -281,35 +288,8 @@ export const RunTimeline: React.FC<RunTimelineProps> = ({
       {/* G2-07 Context Used disclosure (sections & IDs only, never raw content) */}
       {run?.contextUsed && <ContextUsed contextUsed={run.contextUsed} />}
 
-      {/* Failure banner with code & retry */}
-      {run && (run.state === 'FAILED' || run.state === 'CANCELLED') && run.failureReason && (
-        <div
-          role="alert"
-          style={{
-            display: 'flex',
-            alignItems: 'flex-start',
-            gap: 10,
-            padding: '10px 12px',
-            borderRadius: 8,
-            background: run.state === 'CANCELLED' ? 'var(--warning-subtle)' : 'var(--negative-subtle)',
-            border: `1px solid ${run.state === 'CANCELLED' ? 'var(--warning-border)' : 'var(--negative-border)'}`,
-            color: run.state === 'CANCELLED' ? 'var(--warning)' : 'var(--negative)',
-            fontSize: 12.5,
-          }}
-        >
-          {run.state === 'CANCELLED' ? (
-            <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 2 }} />
-          ) : (
-            <ShieldAlert size={15} style={{ flexShrink: 0, marginTop: 2 }} />
-          )}
-          <div style={{ flex: 1 }}>
-            <div style={{ fontWeight: 700 }}>
-              {run.failureCode ? `Failure Code: ${run.failureCode}` : 'Run Terminated'}
-            </div>
-            <div style={{ marginTop: 2 }}>{run.failureReason}</div>
-          </div>
-        </div>
-      )}
+      {/* Failure banner with code, readable reason (incl. cost/usage-cap stops) */}
+      {run && <RunFailureNotice run={run} />}
 
       {/* Step Cards */}
       {run && run.steps.length > 0 && (
@@ -323,6 +303,7 @@ export const RunTimeline: React.FC<RunTimelineProps> = ({
               step={step}
               argsRedacted={argsByStep.get(step.stepId) ?? null}
               canInspectDetails={canInspectToolDetails}
+              rationale={rationales.get(step.stepId) ?? null}
             />
           ))}
         </div>

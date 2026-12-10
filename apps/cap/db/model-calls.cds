@@ -25,4 +25,6 @@ entity ModelCalls : cuid, managed {
   repairs         : Integer not null;
   redactionCounts : String(500);
   outcome         : String(20) not null;
+  requestHash     : String(64);            // sha256 of the request content (hash only, never the text)
+  responseHash    : String(64);            // sha256 of the answer content (hash only, never the text)
 }

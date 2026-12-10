@@ -52,3 +52,6 @@ test-results/
 blob-report/
 reports/
 
+
+# Private signed approval records (never commit)
+docs/ai/*.local.md

@@ -159,9 +159,15 @@ export function projectRunViewForVisibility(
     outputDigest: effective === 'user' ? null : s.outputDigest
   }));
 
+  // G2-16: which brain produced the run (mock / replay / live, provider, safe mode) stays visible to everyone so
+  // environments are never confused; model names, token counts and the USD figure are admin diagnostics (like usage).
+  const { goalModel: _g, plannerModel: _p, ...publicModelInfo } = view.modelInfo ?? ({} as NonNullable<AgentRunView['modelInfo']>);
+  const scrubbedModelInfo = view.modelInfo ? { ...publicModelInfo, costUsd: 0, tokens: 0 } : undefined;
+
   return {
     ...view,
     visibilityLevel: effective,
+    ...(scrubbedModelInfo ? { modelInfo: scrubbedModelInfo as NonNullable<AgentRunView['modelInfo']> } : {}),
     // Admin-only trace / diagnostic fields absent from both User and Details payloads
     traceId: null,
     failureCode: null,

@@ -15,6 +15,7 @@
 import type { LLMProvider, LLMMessage, LLMCompletionOptions, LLMCompletionResponse } from './llm-provider.ts';
 import { MockLLMProvider } from './mock-llm-provider.ts';
 import { loadConfig } from '../lib/config/app-config.ts';
+import { resolveAiApiKey } from '../lib/config/ai-key.ts';
 
 export class RuntimeLLMNotApprovedError extends Error {
   constructor(providerName: string) {
@@ -35,7 +36,8 @@ export class ApprovedLLMProvider implements LLMProvider {
   constructor() {
     const cfg = loadConfig();
     this._providerName = cfg.aiProvider;
-    this._apiKey = cfg.aiApiKey;
+    // G2-16: the key is not held in AppConfig; only its presence is remembered here
+    this._apiKey = resolveAiApiKey(cfg) ? 'present' : undefined;
     this._endpoint = cfg.aiEndpoint;
     this._fallbackMock = new MockLLMProvider();
 

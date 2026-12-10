@@ -1793,3 +1793,137 @@ button.sria-stat:hover {
     flex-direction: column;
   }
 }
+
+/* ------------------------------------------------------------------
+   G2-16 Live Agent Brain: model badge, safe-mode banner, step "why".
+   Meaning is never colour-only: each mode has a word, an icon and a
+   border style (mock/replay = dashed outline, live = solid + filled).
+   ------------------------------------------------------------------ */
+.sria-model-badge {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.sria-model-badge--mock,
+.sria-model-badge--replay,
+.sria-model-badge--unknown {
+  border: 1px dashed var(--border-strong);
+}
+
+.sria-model-badge--live {
+  border: 2px solid var(--accent);
+}
+
+.sria-model-badge__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.sria-model-badge__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.sria-model-badge--mock .sria-model-badge__pill,
+.sria-model-badge--replay .sria-model-badge__pill,
+.sria-model-badge--unknown .sria-model-badge__pill {
+  background: var(--surface-elevated);
+  color: var(--text-primary);
+  border: 1px dashed var(--text-secondary);
+}
+
+.sria-model-badge--live .sria-model-badge__pill {
+  background: var(--accent);
+  color: var(--accent-contrast);
+  border: 1px solid var(--accent);
+}
+
+.sria-model-badge__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-secondary);
+}
+
+.sria-model-badge__models,
+.sria-model-badge__usage {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.sria-model-badge__desc {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.sria-safe-mode-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--warning-border);
+  border-left-width: 4px;
+  background: var(--warning-subtle);
+  color: var(--text-primary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.sria-safe-mode-banner__icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--warning);
+}
+
+.sria-step-rationale {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+  font-style: italic;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.sria-step-rationale__label {
+  font-style: normal;
+  font-weight: 650;
+}
+
+.sria-failure-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--negative-subtle);
+  border: 1px solid var(--negative-border);
+  color: var(--negative);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.sria-failure-notice--cancelled {
+  background: var(--warning-subtle);
+  border-color: var(--warning-border);
+  color: var(--warning);
+}

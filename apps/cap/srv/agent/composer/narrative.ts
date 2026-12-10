@@ -274,11 +274,16 @@ export class NarrativeComposer {
         budgets.checkAndRecordModelCall(res.usage.inputTokens + res.usage.outputTokens);
 
         const check = verifyNumericGrounding(res.text, allowedNumbers);
-        if (check.grounded && res.text.trim()) {
+        // A redaction placeholder such as [AMOUNT_1] has no digits-only token, so the numeric check passes it. It must never be shown
+        // to a user: treat it as a failed draft (regenerate once, then the deterministic summary).
+        const hasPlaceholder = /\[(?:SECRET|EMAIL|IBAN|CARD|PHONE|AMOUNT|ID)_\d+\]/.test(res.text);
+        if (check.grounded && !hasPlaceholder && res.text.trim()) {
           return { text: res.text.trim(), grounded: true, source: 'model', regenerations };
         }
         regenerations += 1;
-        feedback = `\nYour previous draft contained ungrounded numbers (${check.ungroundedNumbers.join(', ')}). Only state numbers present in <data>.`;
+        feedback = hasPlaceholder
+          ? `\nYour previous draft contained a redaction placeholder in square brackets. Never write placeholders; only state numbers present in <data>.`
+          : `\nYour previous draft contained ungrounded numbers (${check.ungroundedNumbers.join(', ')}). Only state numbers present in <data>.`;
       } catch (err) {
         if (err instanceof LLMError && err.code === 'ABORTED') throw err;
         break;

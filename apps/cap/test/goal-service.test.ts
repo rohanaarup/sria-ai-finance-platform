@@ -115,11 +115,11 @@ describe('hardening: the model proposes, code decides', () => {
 });
 
 describe('safe failure: nothing executes on unvalidated output', () => {
-  it('a model that never fits the schema yields a safe rejection after at most two repairs', async () => {
+  it('a model that never fits the schema yields a safe rejection after the configured repairs (AI_MAX_REPAIRS, default 1)', async () => {
     const p = spyProvider(); const bad = fixed('definitely not json'); let calls = 0;
     const counting: ProviderV2 = { ...bad, complete: (r, s) => { calls++; return bad.complete(r, s); } };
     const o = await mk(counting).svc.understand('revenue for company 1000 in 2026', ctx);
-    assert.equal(o.source, 'model_failure'); assert.equal(o.error, 'MALFORMED'); assert.equal(o.goal.taskType, 'unsupported'); assert.equal(calls, 3);
+    assert.equal(o.source, 'model_failure'); assert.equal(o.error, 'MALFORMED'); assert.equal(o.goal.taskType, 'unsupported'); assert.equal(calls, 1 + cfg.ai.maxRepairs); assert.equal(cfg.ai.maxRepairs, 1);
     void p;
   });
   it('provider outages and budget exhaustion are reported with a typed error and a friendly goal', async () => {

@@ -17,6 +17,7 @@ import {
   formatDurationEstimate,
   summarizePlanPreviewChanges,
 } from './hitl-format';
+import { StepRationale } from './ModelInfoPanel';
 
 export interface PlanPreviewProps {
   runId: string;
@@ -28,6 +29,8 @@ export interface PlanPreviewProps {
   onReject?: (approvalId: string, comment?: string) => Promise<void> | void;
   onEditPlan?: (runId: string, patch: PlanEditPatch) => Promise<void> | void;
   onCancel?: (runId: string) => Promise<void> | void;
+  /** G2-16: stepId -> redacted, display-only 'why' (plain text). Optional; absent for template plans/old runs. */
+  rationales?: ReadonlyMap<string, string>;
 }
 
 /**
@@ -45,6 +48,7 @@ export const PlanPreview: React.FC<PlanPreviewProps> = ({
   onReject,
   onEditPlan,
   onCancel,
+  rationales,
 }) => {
   const [editing, setEditing] = useState(false);
   const firstStep = preview.steps[0];
@@ -203,6 +207,7 @@ export const PlanPreview: React.FC<PlanPreviewProps> = ({
                 Approval Needed
               </span>
             )}
+            <StepRationale text={rationales?.get(s.stepId)} stepLabel={`step ${s.stepNumber}, ${s.tool}`} />
           </li>
         ))}
       </ol>

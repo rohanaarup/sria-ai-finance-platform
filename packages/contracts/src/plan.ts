@@ -6,6 +6,7 @@
  * manifests, user/tenant authorization, DAG acyclicity, and budgets.
  */
 import { z } from 'zod';
+import { RATIONALE_MAX_LENGTH } from './rationale.js';
 
 export const ExpectedOutputSchema = z.object({
   minRecords: z.number().int().nonnegative().nullable(),
@@ -22,7 +23,14 @@ export const PlanStepSchema = z.object({
   args: z.record(z.string(), z.unknown()),
   purpose: z.string().min(1).max(300),
   dependsOn: z.array(z.string().min(1).max(64)).max(10),
-  expectedOutput: ExpectedOutputSchema
+  expectedOutput: ExpectedOutputSchema,
+  /**
+   * G2-16: a one-sentence, plain-language, REDACTED "why" for this step (display only).
+   * Optional so template-planner plans and older recordings keep parsing. It is NEVER used for
+   * decisions (validator, policy, budgets ignore it) and must pass sanitizeRationale() before it is
+   * stored or shown. The JSON schema sent to providers lists it as required (see agentPlanJsonSchema).
+   */
+  rationale: z.string().max(RATIONALE_MAX_LENGTH).optional()
 }).strict();
 export type PlanStep = z.infer<typeof PlanStepSchema>;
 
@@ -62,7 +70,19 @@ export const ObservationOutcomeSchema = z.object({
 }).strict();
 export type ObservationOutcome = z.infer<typeof ObservationOutcomeSchema>;
 
+/**
+ * JSON Schema for provider structured-output mode (strict mode wants every property listed in
+ * `required`). The Zod schema keeps `rationale` optional (old plans parse), but the schema we SEND
+ * makes it required so a strict provider always returns it; an empty string is allowed.
+ */
 export function agentPlanJsonSchema(): Record<string, unknown> {
-  return z.toJSONSchema(AgentPlanSchema, { target: 'draft-7' }) as Record<string, unknown>;
+  const schema = z.toJSONSchema(AgentPlanSchema, { target: 'draft-7' }) as Record<string, unknown>;
+  const steps = (schema['properties'] as Record<string, any> | undefined)?.['steps'];
+  const item = steps?.items as { properties?: Record<string, unknown>; required?: string[] } | undefined;
+  if (item?.properties && 'rationale' in item.properties) {
+    const required = new Set(item.required ?? []);
+    required.add('rationale');
+    item.required = [...required];
+  }
+  return schema;
 }
-

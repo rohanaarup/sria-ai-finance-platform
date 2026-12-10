@@ -77,8 +77,10 @@ describe('model-call log (ModelCalls): metadata only and tenant-filtered', () =>
     assert.equal(a.promptId, 'goal-understanding'); assert.equal(a.promptVersion, '2.0.1'); assert.match(a.promptHash, /^[a-f0-9]{64}$/);
     assert.equal(a.mode, 'mock'); assert.ok(a.inputTokens > 0 && a.outputTokens > 0 && a.latencyMs >= 0); assert.equal(a.outcome, 'OK');
     assert.ok(JSON.parse(a.redactionCounts).ID >= 1, 'the invoice number was redacted and counted');
+    // G2-16: request/response are recorded as sha256 HASHES only (never text)
+    assert.match(a.requestHash, /^[a-f0-9]{64}$/); assert.match(a.responseHash, /^[a-f0-9]{64}$/);
     const columns = Object.keys(a).join(',');
-    assert.ok(!/prompt(text|body)|content|answer|response|message/i.test(columns.replace('promptId', '').replace('promptVersion', '').replace('promptHash', '')), `unexpected text-like column: ${columns}`);
+    assert.ok(!/prompt(text|body)|content|answer|response|message/i.test(columns.replace('promptId', '').replace('promptVersion', '').replace('promptHash', '').replace('requestHash', '').replace('responseHash', '')), `unexpected text-like column: ${columns}`);
     const dump = JSON.stringify(rows);
     assert.ok(!dump.includes('4500012345') && !dump.includes('company 1000'), 'no request text in the log');
   });

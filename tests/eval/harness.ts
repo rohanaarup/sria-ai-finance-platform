@@ -10,7 +10,11 @@
  *   mock    run the deterministic test double          (fast, free, offline)
  *   record  like mock, but save every request/answer so it can be replayed
  *   replay  answer from the saved recording            (deterministic CI gate; fails loudly if the input changed)
- *   live    run the real approved model                (costs money; run on demand or nightly)
+ *   live    run the real approved model                (costs money; run on demand or nightly; opt-in: AI_LIVE_EVAL=1)
+ *
+ * G2-16: the model-driven datasets beyond D1 (D2 planning / tool selection, D5 grounding, D6 + injection-v1, D8 context)
+ * run through the live gateway + planner in tests/eval/live/ (record -> tests/eval/replay/model-eval.live.replay.json,
+ * offline replay-of-live test). See docs/ai/eval/LIVE-EVAL-HARNESS.md. D7/D9/D10 are not model-driven; D11 is absent (G2-14).
  *
  * Metrics (all between 0 and 1; higher is better):
  *   taskTypeAccuracy        did it pick the right kind of task?
@@ -43,6 +47,10 @@ export const PATHS = {
   injection: resolve(here, 'datasets/injection-v1.jsonl'),
   replay: resolve(here, 'replay/intent-v2.mock.replay.json'),
   baseline: resolve(here, 'baseline.json'),
+  /** G2-16: replay of a REAL live run (source 'live') over D1/D2/D5/D6/injection/D8; absent until a person runs the live suite. See tests/eval/live/. */
+  liveReplay: resolve(here, 'replay/model-eval.live.replay.json'),
+  /** G2-16: the metrics recorded from that same live run (a reference point for the offline replay, NOT a gate threshold). */
+  liveBaseline: resolve(here, 'replay/model-eval.live.baseline.json'),
   reportDir: resolve(here, '../../docs/ai/eval')
 };
 
@@ -56,6 +64,8 @@ export interface Runner { service: GoalService; provider: ProviderV2; mode: Mode
 
 export function makeRunner(mode: Mode): Runner {
   if (mode === 'live') {
+    // opt-in: a live run costs real money, so it never starts by accident (G2-16)
+    if (process.env['AI_LIVE_EVAL'] !== '1') throw new Error('Live evaluation is opt-in: set AI_LIVE_EVAL=1 (and configure an approved live provider). Nothing was called.');
     const cfg = loadConfig();                       // throws unless a live provider is configured AND approved
     if (cfg.aiMode !== 'live') throw new Error(`Live mode needs a live provider (AI_RUNTIME_PROVIDER=openai|anthropic, approved). Current mode: ${cfg.aiMode}.`);
     const gw = createGateway(cfg, undefined, false);

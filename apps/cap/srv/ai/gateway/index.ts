@@ -5,6 +5,7 @@
  * Live providers are created only when configuration says they are approved (see app-config.ts).
  */
 import { loadConfig } from '../../lib/config/app-config.ts';
+import { resolveAiApiKey } from '../../lib/config/ai-key.ts';
 import type { AppConfig } from '../../lib/config/app-config.ts';
 import { LLMGateway } from './llm-gateway.ts';
 import { UsageMeter, persistModelCall } from './usage-meter.ts';
@@ -22,12 +23,25 @@ export { ReplayProvider, RecordingProvider } from './providers/replay-provider.t
 
 export const MOCK_MODEL_ID = 'mock-goal-model-v2';
 
-export function createProvider(cfg: AppConfig): ProviderV2 {
+/**
+ * The live provider key is resolved HERE, at creation time, from the secret source (G2-16): it is never held in
+ * AppConfig, so it cannot reach /health, logs or serialised configuration. Approval is checked before the key is read.
+ */
+export function createProvider(cfg: AppConfig, env: Record<string, string | undefined> = process.env): ProviderV2 {
+  const live = () => {
+    if (!cfg.aiApproved || !cfg.aiApproval?.complete) {
+      throw new LLMError('NOT_APPROVED', `Provider "${cfg.aiProvider}" is not approved. Complete and sign docs/ai/PROVIDER-APPROVAL.md and set AI_PROVIDER_APPROVED=true.`);
+    }
+    const apiKey = resolveAiApiKey(cfg, env);
+    if (!apiKey && !cfg.aiKeyOptional) throw new LLMError('AUTH', `No API key is available from the secret source (alias ${cfg.aiKeyAlias}).`);
+    // an empty key is passed on only when cfg.aiKeyOptional (loopback, mock/local tier); the adapter then sends no auth header
+    return { apiKey: apiKey ?? '', endpoint: cfg.aiEndpoint, approved: cfg.aiApproved };
+  };
   switch (cfg.aiProvider) {
     case 'mock': return new MockProvider();
     case 'replay': return ReplayProvider.fromPath(cfg.aiReplayFile!);
-    case 'openai': return new OpenAICompatibleProvider({ apiKey: cfg.aiApiKey ?? '', endpoint: cfg.aiEndpoint, approved: cfg.aiApproved });
-    case 'anthropic': return new AnthropicProvider({ apiKey: cfg.aiApiKey ?? '', endpoint: cfg.aiEndpoint, approved: cfg.aiApproved });
+    case 'openai': return new OpenAICompatibleProvider(live());
+    case 'anthropic': return new AnthropicProvider(live());
     default: throw new LLMError('BAD_REQUEST', `No adapter for AI_RUNTIME_PROVIDER=${cfg.aiProvider}`);
   }
 }
@@ -42,7 +56,7 @@ export function createGateway(cfg: AppConfig = loadConfig(), provider: ProviderV
   });
   return new LLMGateway({
     provider, meter, models: { goal: cfg.aiModels.goal, planner: cfg.aiModels.planner, fallback: provider.mode === 'live' ? (cfg.aiModel as string) : MOCK_MODEL_ID },
-    timeoutMs: cfg.ai.timeoutMs, maxRetries: cfg.ai.maxRetries
+    timeoutMs: cfg.ai.timeoutMs, maxRetries: cfg.ai.maxRetries, maxRepairs: cfg.ai.maxRepairs
   });
 }
 

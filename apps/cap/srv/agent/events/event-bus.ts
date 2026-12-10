@@ -17,7 +17,7 @@ import type {
   EventVisibility,
   RunBudgetUsage
 } from '@sria/contracts';
-import { AgentEventSchema } from '@sria/contracts';
+import { AgentEventSchema, sanitizeRationale } from '@sria/contracts';
 import { redact } from '../../ai/gateway/redaction.ts';
 import { runDb } from '../runtime/db-helper.ts';
 
@@ -29,6 +29,8 @@ export interface EmitEventInput {
   status: string;
   summary: string;
   purpose?: string;
+  /** G2-16: model-proposed one-sentence "why" for a step. Display only; sanitised here again; never used for decisions. */
+  rationale?: string;
   tool?: {
     name: string;
     version?: string;
@@ -121,6 +123,7 @@ export class RunEventBus {
 
       const summary = sanitizeString(input.summary, 500, allowed);
       const purpose = input.purpose ? sanitizeString(input.purpose, 300, allowed) : undefined;
+      const rationale = input.rationale ? sanitizeRationale(input.rationale, { allowedIdentifiers: allowed }) : '';
 
       const tool = input.tool
         ? {
@@ -145,6 +148,7 @@ export class RunEventBus {
         status: input.status,
         summary: summary || input.type,
         ...(purpose ? { purpose } : {}),
+        ...(rationale ? { rationale } : {}),
         ...(tool ? { tool } : {}),
         ...(outputDigest ? { outputDigest } : {}),
         evidenceRefs: input.evidenceRefs ?? [],
@@ -170,6 +174,7 @@ export class RunEventBus {
             summary: event.summary,
             purpose: event.purpose ?? null,
             payloadJson: JSON.stringify({
+              rationale: event.rationale,
               tool: event.tool,
               outputDigest: event.outputDigest,
               evidenceRefs: event.evidenceRefs,
@@ -248,6 +253,7 @@ export class RunEventBus {
           status: row.status,
           summary: row.summary,
           ...(row.purpose ? { purpose: row.purpose } : {}),
+          ...(typeof parsed.rationale === 'string' && parsed.rationale ? { rationale: parsed.rationale } : {}),
           ...(parsed.tool ? { tool: parsed.tool } : {}),
           ...(parsed.outputDigest ? { outputDigest: parsed.outputDigest } : {}),
           evidenceRefs: Array.isArray(parsed.evidenceRefs) ? parsed.evidenceRefs : [],

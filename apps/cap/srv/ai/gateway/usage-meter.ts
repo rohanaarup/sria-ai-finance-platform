@@ -8,7 +8,13 @@
  *    abusive loop cannot run up an unbounded bill.
  *
  * The cost figure is an ESTIMATE: tokens × the price per million tokens set in configuration
- * (AI_PRICE_IN_PER_MTOK / AI_PRICE_OUT_PER_MTOK). With no price configured it is 0.
+ * (AI_PRICE_IN_PER_MTOK / AI_PRICE_OUT_PER_MTOK). With no price configured it is 0 (and a USD cap can then
+ * never trigger: the token caps are the only guard in that case).
+ *
+ * Caps stop a run PART-WAY: the check runs before EVERY model call (the first call, each repair, the planner's
+ * call). Besides the money already spent, the check also looks at what the next call could cost at most
+ * (input tokens + the full output allowance), so a call that could push the run over its cap is not started.
+ * A refusal is a BudgetCapError (code BUDGET_EXCEEDED) whose message names the cap in plain language.
  */
 import type { UsageRecord } from './types.ts';
 import { LLMError } from './types.ts';
@@ -23,6 +29,15 @@ export interface MeterOptions {
   /** where records go besides memory (for example the ModelCalls table) */
   sink?: (r: UsageRecord) => Promise<void> | void;
   now?: () => Date;
+}
+
+/** Which cap stopped the call (the run engine turns this into a user-readable failure naming the cap). */
+export type BudgetCap = 'run_tokens' | 'tenant_day_tokens' | 'run_cost' | 'tenant_day_cost';
+
+/** BUDGET_EXCEEDED that says WHICH cap was hit. Messages are safe to show to a user (no text from any prompt). */
+export class BudgetCapError extends LLMError {
+  readonly cap: BudgetCap;
+  constructor(cap: BudgetCap, message: string) { super('BUDGET_EXCEEDED', message); this.cap = cap; }
 }
 
 export const estimateCostUsd = (inTok: number, outTok: number, priceIn: number, priceOut: number) =>
@@ -40,26 +55,40 @@ export class UsageMeter {
 
   private day() { return (this.o.now ?? (() => new Date()))().toISOString().slice(0, 10); }
 
-  /** Throws BUDGET_EXCEEDED when the next call may not start. `expectedTokens` is a conservative guess for the call. */
-  checkBudget(tenant: string, runId: string | undefined, expectedTokens: number): void {
-    const run = runId ? this.perRun.get(runId) ?? 0 : 0;
+  /**
+   * Throws BudgetCapError (BUDGET_EXCEEDED) when the next call may not start. `expectedTokens` is a conservative
+   * guess for the call; `expected` (input tokens and the maximum output tokens) lets the USD caps look ahead:
+   * spent so far + the most this call could cost must stay within the cap. `pending` is what the SAME request has
+   * already used in earlier calls (the first attempt of a repair) and is not recorded until the request finishes.
+   */
+  checkBudget(
+    tenant: string,
+    runId: string | undefined,
+    expectedTokens: number,
+    expected?: { inputTokens: number; outputTokens: number },
+    pending?: { inputTokens: number; outputTokens: number }
+  ): void {
+    const pendTokens = pending ? pending.inputTokens + pending.outputTokens : 0;
+    const pendCost = pending ? estimateCostUsd(pending.inputTokens, pending.outputTokens, this.o.priceInPerMTok, this.o.priceOutPerMTok) : 0;
+    const run = (runId ? this.perRun.get(runId) ?? 0 : 0) + pendTokens;
     if (runId && run + expectedTokens > this.o.maxTokensPerRun) {
-      throw new LLMError('BUDGET_EXCEEDED', `The token budget for this run (${this.o.maxTokensPerRun}) is used up.`);
+      throw new BudgetCapError('run_tokens', `The token budget for this run (${this.o.maxTokensPerRun}) is used up.`);
     }
-    const day = this.perTenantDay.get(`${tenant}|${this.day()}`) ?? 0;
+    const day = (this.perTenantDay.get(`${tenant}|${this.day()}`) ?? 0) + pendTokens;
     if (day + expectedTokens > this.o.maxTokensPerTenantDay) {
-      throw new LLMError('BUDGET_EXCEEDED', `The daily token budget for this organisation (${this.o.maxTokensPerTenantDay}) is used up.`);
+      throw new BudgetCapError('tenant_day_tokens', `The daily token budget for this organisation (${this.o.maxTokensPerTenantDay}) is used up.`);
     }
+    const next = expected ? estimateCostUsd(expected.inputTokens, expected.outputTokens, this.o.priceInPerMTok, this.o.priceOutPerMTok) : 0;
     if (runId && this.o.maxCostUsdPerRun !== undefined) {
-      const rCost = this.perRunCost.get(runId) ?? 0;
-      if (rCost >= this.o.maxCostUsdPerRun) {
-        throw new LLMError('BUDGET_EXCEEDED', `Per-run cost cap ($${this.o.maxCostUsdPerRun.toFixed(2)}) reached.`);
+      const rCost = (this.perRunCost.get(runId) ?? 0) + pendCost;
+      if (rCost >= this.o.maxCostUsdPerRun || rCost + next > this.o.maxCostUsdPerRun) {
+        throw new BudgetCapError('run_cost', `The cost cap for this run ($${this.o.maxCostUsdPerRun.toFixed(2)}) has been reached, so the run was stopped before the next model call.`);
       }
     }
     if (this.o.maxCostUsdPerTenantDay !== undefined) {
-      const dCost = this.perTenantDayCost.get(`${tenant}|${this.day()}`) ?? 0;
-      if (dCost >= this.o.maxCostUsdPerTenantDay) {
-        throw new LLMError('BUDGET_EXCEEDED', `Daily tenant cost cap ($${this.o.maxCostUsdPerTenantDay.toFixed(2)}) reached.`);
+      const dCost = (this.perTenantDayCost.get(`${tenant}|${this.day()}`) ?? 0) + pendCost;
+      if (dCost >= this.o.maxCostUsdPerTenantDay || dCost + next > this.o.maxCostUsdPerTenantDay) {
+        throw new BudgetCapError('tenant_day_cost', `The daily cost cap for this organisation ($${this.o.maxCostUsdPerTenantDay.toFixed(2)}) has been reached, so the run was stopped before the next model call.`);
       }
     }
   }
@@ -85,6 +114,8 @@ export class UsageMeter {
   }
 
   tokensUsedByRun(runId: string): number { return this.perRun.get(runId) ?? 0; }
+  /** Estimated USD spent by a run so far (deterministic: tokens x configured price). 0 when no price is configured. */
+  costUsdByRun(runId: string): number { return this.perRunCost.get(runId) ?? 0; }
   tokensUsedByTenantToday(tenant: string): number { return this.perTenantDay.get(`${tenant}|${this.day()}`) ?? 0; }
 }
 
@@ -99,7 +130,8 @@ export async function persistModelCall(r: UsageRecord): Promise<void> {
     tenantId: r.tenant, userId: r.userId, runId: r.runId ?? null, task: r.task, promptId: r.promptId, promptVersion: r.promptVersion,
     promptHash: r.promptHash, provider: r.provider, mode: r.mode, model: r.model, inputTokens: r.inputTokens, outputTokens: r.outputTokens,
     latencyMs: r.latencyMs, costEstimateUsd: r.costEstimateUsd, attempts: r.attempts, repairs: r.repairs,
-    redactionCounts: JSON.stringify(r.redactionCounts), outcome: r.outcome
+    redactionCounts: JSON.stringify(r.redactionCounts), outcome: r.outcome,
+    requestHash: r.requestHash ?? null, responseHash: r.responseHash ?? null
   };
   // Inside a request, join its transaction (one connection); outside one (scripts), use a privileged transaction of our own.
   if (cds.context) await cds.db.run(INSERT.into('sria.finance.ModelCalls').entries(row));

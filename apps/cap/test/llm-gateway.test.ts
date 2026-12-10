@@ -17,6 +17,7 @@ import type { LLMRequest, ProviderV2, ProviderRequest } from '../srv/ai/gateway/
 import { loadPrompt, renderPrompt, asData, listPrompts } from '../srv/ai/prompts/registry.ts';
 import { loadConfig, ConfigError } from '../srv/lib/config/app-config.ts';
 import { createProvider } from '../srv/ai/gateway/index.ts';
+import { writeApprovalRecord } from './helpers/approval-record.ts';
 
 const Shape = z.object({ answer: z.string(), n: z.number().int() }).strict();
 type Shape = z.infer<typeof Shape>;
@@ -137,13 +138,20 @@ describe('gateway: structured output validation and bounded repair', () => {
   });
   it('schema violations and business-rule violations both trigger repair', async () => {
     const p = scripted(JSON.stringify({ answer: 5, n: 1 }), JSON.stringify({ answer: 'x', n: 7 }), good);
-    const { gw } = mkGateway(p);
+    const { gw } = mkGateway(p, { maxRepairs: 2 });   // G2-16: the default is ONE repair; this case needs two on purpose
     const r = await gw.complete(req({ schema: schema((v) => (v.n === 7 ? ['n must not be 7'] : [])) }));
     assert.equal(r.data!.n, 1); assert.equal(p.calls(), 3);
   });
-  it('at most two repairs, then a MALFORMED rejection; usage from all attempts is counted', async () => {
+  it('by default at most ONE repair (G2-16), then a typed MALFORMED rejection with a clear message; the repair is counted', async () => {
     const p = scripted('bad', 'bad', 'bad', good);
     const { gw, meter } = mkGateway(p);
+    await assert.rejects(gw.complete(req()), (e: any) => e.code === 'MALFORMED' && /could not be read in the required format/.test(e.message));
+    assert.equal(p.calls(), 2, 'one call plus one repair, never a third');
+    assert.equal(meter.records[0]!.outcome, 'MALFORMED'); assert.equal(meter.records[0]!.repairs, 1); assert.equal(meter.records[0]!.inputTokens, 200);
+  });
+  it('maxRepairs 2 (AI_MAX_REPAIRS=2): at most two repairs, then MALFORMED; usage from all attempts is counted', async () => {
+    const p = scripted('bad', 'bad', 'bad', good);
+    const { gw, meter } = mkGateway(p, { maxRepairs: 2 });
     await assert.rejects(gw.complete(req()), (e: any) => e.code === 'MALFORMED');
     assert.equal(p.calls(), 3, 'one call plus two repairs, never a fourth');
     assert.equal(meter.records[0]!.outcome, 'MALFORMED'); assert.equal(meter.records[0]!.repairs, 2); assert.equal(meter.records[0]!.inputTokens, 300);
@@ -236,11 +244,12 @@ describe('live providers refuse to start without approval; adapters follow the d
     assert.throws(() => loadConfig({ AI_RUNTIME_PROVIDER: 'anthropic', AI_RUNTIME_API_KEY: 'k', AI_RUNTIME_MODEL: 'm' }), (e: unknown) => e instanceof ConfigError && /may not start until it is approved/.test((e as Error).message));
     assert.throws(() => loadConfig({ AI_RUNTIME_PROVIDER: 'openai', AI_PROVIDER_APPROVED: 'true', AI_RUNTIME_API_KEY: 'k', AI_RUNTIME_ENDPOINT: 'http://x/v1' }), /AI_RUNTIME_MODEL/);
     assert.throws(() => loadConfig({ AI_RUNTIME_PROVIDER: 'replay' }), /AI_REPLAY_FILE/);
-    const ok = loadConfig({ AI_RUNTIME_PROVIDER: 'anthropic', AI_PROVIDER_APPROVED: 'true', AI_RUNTIME_API_KEY: 'k', AI_RUNTIME_MODEL: 'm', FINANCE_DATA_PROVIDER: 's4hana', FINANCE_S4HANA_DESTINATION_NAME: 'D' });
+    const rec = writeApprovalRecord();   // temp record: nothing real is approved
+    const ok = loadConfig({ AI_RUNTIME_PROVIDER: 'anthropic', AI_PROVIDER_APPROVED: 'true', AI_APPROVAL_RECORD: rec, AI_RUNTIME_API_KEY: 'k', AI_RUNTIME_MODEL: 'm', AI_PRICE_IN_PER_MTOK: '1', AI_PRICE_OUT_PER_MTOK: '2', FINANCE_DATA_PROVIDER: 's4hana', FINANCE_S4HANA_DESTINATION_NAME: 'D' });
     assert.equal(ok.aiMode, 'live'); assert.equal(ok.isSynthetic, false);
-    assert.equal(loadConfig({ AI_RUNTIME_PROVIDER: 'anthropic', AI_PROVIDER_APPROVED: 'true', AI_RUNTIME_API_KEY: 'k', AI_RUNTIME_MODEL: 'm' }).isSynthetic, true, 'a live model on synthetic finance data is still flagged synthetic');
+    assert.equal(loadConfig({ AI_RUNTIME_PROVIDER: 'anthropic', AI_PROVIDER_APPROVED: 'true', AI_APPROVAL_RECORD: rec, AI_RUNTIME_API_KEY: 'k', AI_RUNTIME_MODEL: 'm', AI_PRICE_IN_PER_MTOK: '1', AI_PRICE_OUT_PER_MTOK: '2' }).isSynthetic, true, 'a live model on synthetic finance data is still flagged synthetic');
     assert.equal(loadConfig({}).aiMode, 'mock');
-    assert.throws(() => createProvider({ ...loadConfig({}), aiProvider: 'anthropic', aiApproved: false, aiApiKey: 'k' } as any), (e: any) => e.code === 'NOT_APPROVED');
+    assert.throws(() => createProvider({ ...loadConfig({}), aiProvider: 'anthropic', aiApproved: false } as any), (e: any) => e.code === 'NOT_APPROVED');
   });
   it('HTTP status mapping never includes bodies and classifies correctly', () => {
     assert.equal(errorFromHttp(401).code, 'AUTH'); assert.equal(errorFromHttp(429, '3').retryAfterMs, 3000); assert.equal(errorFromHttp(529).code, 'SERVER_ERROR');

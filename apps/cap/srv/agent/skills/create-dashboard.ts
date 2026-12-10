@@ -17,6 +17,7 @@ import type {
 } from '@sria/contracts';
 import type { GetFinanceMetricsResult } from '../../ai/tools/get-finance-metrics.ts';
 import { DashboardSpecCompiler } from '../../dashboard/dashboard-spec-compiler.ts';
+import { redact } from '../../ai/gateway/redaction.ts';
 import type { ObservedMetricRow } from '../runtime/responder.ts';
 
 export interface CreateDashboardSkillInput {
@@ -146,6 +147,8 @@ export function compileDashboardFromToolResults(input: CreateDashboardSkillInput
 
   return compiler.compile(effectiveRequest, metricResults, baseProvenance, {
     ...(preferredTitle ? { title: preferredTitle } : {}),
-    ...(prompt ? { description: `Generated from prompt: "${prompt}". Computed deterministically with full provenance.` } : {})
+    // The description is stored and returned with the dashboard, so it carries the REDACTED prompt (G2-16 redaction audit):
+    // e-mails, phone numbers, account numbers, amounts and secrets typed by the user never reach the stored spec.
+    ...(prompt ? { description: `Generated from prompt: "${redact(prompt).text}". Computed deterministically with full provenance.` } : {})
   });
 }

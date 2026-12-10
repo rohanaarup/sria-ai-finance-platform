@@ -30,6 +30,7 @@ import type {
   DashboardSpec,
   ExplainVarianceResult,
   FeedbackEventView,
+  ModelInfo,
   ObservationOutcome,
   PlanEditPatch,
   PlanPreviewView,
@@ -68,6 +69,9 @@ import { resolveSkillForGoal } from '../skills/skill-registry.ts';
 import { GoalService } from '../../ai/goal/goal-service.ts';
 import { TASK_DESCRIPTIONS } from '../../ai/goal/task-taxonomy.ts';
 import { LLMError } from '../../ai/gateway/types.ts';
+import type { LLMGateway } from '../../ai/gateway/llm-gateway.ts';
+import { getGateway } from '../../ai/gateway/index.ts';
+import { BudgetCapError } from '../../ai/gateway/usage-meter.ts';
 import { redact } from '../../ai/gateway/redaction.ts';
 import { TemplatePlanner } from '../planner/template-planner.ts';
 import { LLMPlanner } from '../planner/llm-planner.ts';
@@ -101,6 +105,8 @@ export interface RunEngineOptions {
   goalService?: GoalService;
   templatePlanner?: TemplatePlanner;
   llmPlanner?: LLMPlanner;
+  /** G2-16: the gateway used to label each run (mock / replay / live, provider, models, cost). Default: the planner's, goal service's or shared gateway. */
+  gateway?: LLMGateway;
   planValidator?: PlanValidator;
   policyHook?: PolicyHook;
   executor?: StepExecutor;
@@ -224,6 +230,21 @@ interface InternalRunRecord {
   artifacts: Record<string, unknown>;
   qualityWarnings: string[];
   clarificationQuestions: Array<{ parameter: string; question: string; options?: string[] }>;
+  /** G2-16: why this run is in safe mode (model unavailable, deterministic path used). In memory only; empty = not in safe mode. */
+  safeModeReasons?: string[];
+  /** G2-16: the model label recorded when the run was created/updated (persisted, so a reopened run never takes the CURRENT gateway's label). */
+  recordedModelInfo?: ModelInfo | null;
+}
+
+/** Parse a stored model label; null when absent or invalid (older runs: "model not recorded"). */
+function parseRecordedModelInfo(raw: unknown): ModelInfo | null {
+  if (typeof raw !== 'string' || !raw) return null;
+  try {
+    const v = JSON.parse(raw);
+    return v && (v.mode === 'mock' || v.mode === 'replay' || v.mode === 'live') ? (v as ModelInfo) : null;
+  } catch {
+    return null;
+  }
 }
 
 const ACTIVE_NON_WAITING_STATES: ReadonlySet<RunState> = new Set([
@@ -258,6 +279,7 @@ export class RunEngine {
   private readonly _goalService: GoalService;
   private readonly _templatePlanner: TemplatePlanner;
   private readonly _llmPlanner: LLMPlanner;
+  private readonly _gatewayOpt?: LLMGateway;
   private readonly _planValidator: PlanValidator;
   private readonly _executor: StepExecutor;
   private readonly _observer: Observer;
@@ -298,6 +320,7 @@ export class RunEngine {
     this._approvals = opts.approvalService ?? getApprovalService();
     this._contextManager = new ContextManager();
     this._conversationStore = getConversationStore();
+    this._gatewayOpt = opts.gateway;
     this._goalService = opts.goalService ?? new GoalService();
     this._templatePlanner = opts.templatePlanner ?? new TemplatePlanner();
     this._llmPlanner =
@@ -1419,6 +1442,7 @@ export class RunEngine {
           kind: 'model',
           name: 'goal.understand'
         });
+        let goalModelDigest: Record<string, unknown> = {};
         try {
           record.budgets.checkTokensBeforeModelCall(600);
           const extraData: Array<{ label: string; text: string }> = [];
@@ -1449,6 +1473,20 @@ export class RunEngine {
           if (outcome.source === 'model') {
             record.budgets.checkAndRecordModelCall(tok);
           }
+          if (outcome.source === 'model_failure' && outcome.error) {
+            // A token or USD cap stops the run part-way with a reason naming the cap (not a polite decline).
+            if (outcome.error === 'BUDGET_EXCEEDED') {
+              throw new BudgetCapError(
+                outcome.budgetCap ?? 'run_tokens',
+                outcome.errorMessage ?? 'The AI usage budget for this run has been reached.'
+              );
+            }
+            // Any other model failure: there is no deterministic way to read free text, so the run declines
+            // honestly, and the failure class stays visible as safe mode (never silent).
+            this._noteSafeMode(record, `goal understanding: ${outcome.error}`);
+            goalModelDigest = { safeMode: true, fallbackReason: outcome.error };
+          }
+          if (outcome.usage && outcome.usage.repairs > 0) goalModelDigest = { ...goalModelDigest, modelRepairs: outcome.usage.repairs };
           record.goal = outcome.goal;
           if (record.contextUsed && outcome.appliedPreferenceKeys?.length) {
             record.contextUsed = {
@@ -1478,7 +1516,8 @@ export class RunEngine {
             taskType: record.goal.taskType,
             entities: record.goal.entities,
             metrics: record.goal.metrics,
-            fiscalYear: record.goal.period.fiscalYear
+            fiscalYear: record.goal.period.fiscalYear,
+            ...goalModelDigest
           },
           budget: record.budgets.snapshot(),
           visibility: 'user',
@@ -1540,6 +1579,7 @@ export class RunEngine {
       if (!record.activePlan) {
         await this._transition(record, 'PLANNING', 'Creating execution plan.');
         let candidatePlan: AgentPlan;
+        let planModelDigest: Record<string, unknown> = {};
 
         if (record.request) {
           candidatePlan = this._templatePlanner.fromDashboardRequest(record.request, 0);
@@ -1567,10 +1607,21 @@ export class RunEngine {
             const tok = proposed.usage
               ? proposed.usage.inputTokens + proposed.usage.outputTokens
               : 0;
-            if (proposed.source === 'llm') {
+            // A spent model call counts against the run budget even when the answer was rejected (fallback with usage).
+            if (proposed.source === 'llm' || proposed.usage || proposed.modelCallSpent) {
               record.budgets.checkAndRecordModelCall(tok);
             }
             candidatePlan = proposed.plan;
+            planModelDigest = {
+              planSource: proposed.source,
+              safeMode: proposed.safeMode,
+              ...(proposed.fallbackReason ? { fallbackReason: proposed.fallbackReason } : {}),
+              ...(Object.keys(proposed.stepRationales).length ? { stepRationales: proposed.stepRationales } : {}),
+              ...(proposed.repairs ? { modelRepairs: proposed.repairs } : {})
+            };
+            if (proposed.safeMode) {
+              this._noteSafeMode(record, `planner: ${proposed.fallbackReason ?? 'MODEL_UNAVAILABLE'}`);
+            }
             this._tracer.endSpan(planModelSpan, 'OK', undefined, { 'plan.source': proposed.source });
           } catch (err) {
             this._tracer.endSpan(planModelSpan, 'ERROR', (err as Error).message);
@@ -1599,15 +1650,21 @@ export class RunEngine {
           tenantId: record.tenantId,
           type: 'plan.created',
           status: 'PLANNING',
-          summary: `Validated ${validation.plan.steps.length}-step plan (${validation.plan.createdBy}).`,
+          summary:
+            `Validated ${validation.plan.steps.length}-step plan (${validation.plan.createdBy}).` +
+            (planModelDigest['safeMode'] === true
+              ? ` Safe mode: the AI planner could not be used (${String(planModelDigest['fallbackReason'])}); the deterministic template plan was used.`
+              : ''),
           outputDigest: {
             planId: validation.plan.planId,
             stepCount: validation.plan.steps.length,
             createdBy: validation.plan.createdBy,
-            requiresApproval: validation.requiresApproval
+            requiresApproval: validation.requiresApproval,
+            ...planModelDigest
           },
           budget: record.budgets.snapshot(),
-          visibility: 'user'
+          visibility: 'user',
+          allowedIdentifiers: record.goal?.entities
         });
 
         if (validation.requiresApproval) {
@@ -1869,6 +1926,7 @@ export class RunEngine {
         status: 'RUNNING',
         summary: step.purpose,
         purpose: step.purpose,
+        ...(step.rationale ? { rationale: step.rationale } : {}),
         budget: record.budgets.snapshot(),
         visibility: 'user',
         allowedIdentifiers: record.goal?.entities
@@ -1882,6 +1940,7 @@ export class RunEngine {
         status: 'RUNNING',
         summary: `Selected tool ${step.tool}`,
         purpose: step.purpose,
+        ...(step.rationale ? { rationale: step.rationale } : {}),
         tool: {
           name: step.tool,
           version: this.registry.get(step.tool)?.version ?? '1.0',
@@ -2446,11 +2505,17 @@ export class RunEngine {
     if (err instanceof BudgetExceededError) {
       failureCode = err.failureCode;
     } else if (err instanceof CostCapExceededError) {
-      failureCode = 'BUDGET_TOKENS';
+      failureCode = 'BUDGET_COST';
     } else if (err instanceof PlanValidationError) {
       failureCode = err.failureCode;
     } else if (err instanceof LLMError) {
-      failureCode = e?.code === 'BUDGET_EXCEEDED' ? 'BUDGET_TOKENS' : 'MODEL_ERROR';
+      // a USD cap (per run / per organisation per day) is BUDGET_COST; token caps stay BUDGET_TOKENS
+      failureCode =
+        e?.code === 'BUDGET_EXCEEDED'
+          ? err instanceof BudgetCapError && (err.cap === 'run_cost' || err.cap === 'tenant_day_cost')
+            ? 'BUDGET_COST'
+            : 'BUDGET_TOKENS'
+          : 'MODEL_ERROR';
     } else if (e?.failureCode) {
       failureCode = e.failureCode;
     }
@@ -2500,12 +2565,13 @@ export class RunEngine {
       type: 'run.failed',
       status: 'FAILED',
       summary: `${failureCode}: ${record.failureReason}`,
-      outputDigest: { failureCode },
+      outputDigest: { failureCode, ...(err instanceof BudgetCapError ? { budgetCap: err.cap } : {}) },
       budget: record.budgets.snapshot(),
       visibility: 'user'
     });
     await this._writeAudit(record.tenantId, record.userId, 'AGENT_RUN_FAILED', record.runId, {
       failureCode,
+      ...(err instanceof BudgetCapError ? { budgetCap: err.cap } : {}),
       steps: record.budgets.snapshot().steps
     });
   }
@@ -2651,6 +2717,10 @@ export class RunEngine {
         contextUsedJson: record.contextUsed ? JSON.stringify(record.contextUsed) : null,
         planPreviewJson: record.planPreview ? JSON.stringify(record.planPreview) : null,
         policyDecisionsJson: record.policyDecisions.length > 0 ? JSON.stringify(record.policyDecisions) : null,
+        modelInfoJson: (() => {
+          const mi = record.recordedModelInfo !== undefined ? record.recordedModelInfo : this._snapshotModelInfo(record);
+          return mi ? JSON.stringify(mi) : null;
+        })(),
         pausedReason: record.pausedReason ?? null,
         traceId: record.traceId,
         startedAt: record.startedAt,
@@ -2978,6 +3048,7 @@ export class RunEngine {
       policyDecisions: row.policyDecisionsJson ? JSON.parse(row.policyDecisionsJson) : [],
       pauseRequested: false,
       pausedReason: row.pausedReason ?? null,
+      recordedModelInfo: parseRecordedModelInfo(row.modelInfoJson),
       budgets: BudgetTracker.fromUsage(budgetLimits, usage),
       completionQuality: (row.completionQuality as CompletionQuality) ?? null,
       failureCode: (row.failureCode as RunFailureCode) ?? null,
@@ -3096,6 +3167,54 @@ export class RunEngine {
     return this._toView(rec);
   }
 
+  /** Record why a run is in safe mode (deduplicated; shown in the run view's modelInfo and in events). */
+  private _noteSafeMode(record: InternalRunRecord, reason: string): void {
+    const list = (record.safeModeReasons ??= []);
+    if (!list.includes(reason)) list.push(reason);
+  }
+
+  private _resolveGateway(): LLMGateway | null {
+    try {
+      if (this._gatewayOpt) return this._gatewayOpt;
+      const fromPlanner = (this._llmPlanner as unknown as { activeGateway?: LLMGateway }).activeGateway;
+      if (fromPlanner) return fromPlanner;
+      return getGateway();
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Which brain produced this run (mock / replay / live), the provider and models, and the deterministic
+   * cost and token totals from the usage meter. Aggregates only: no prompts, answers or keys.
+   */
+  private _modelInfo(record: InternalRunRecord): ModelInfo | undefined {
+    // A run reopened from storage shows the label recorded while it ran; null = recorded nothing ("model not recorded"),
+    // never the CURRENT gateway's label.
+    if (record.recordedModelInfo !== undefined) return record.recordedModelInfo ?? undefined;
+    return this._snapshotModelInfo(record);
+  }
+
+  /** The label of the gateway a run is executing on now (stored with the run on every persist). */
+  private _snapshotModelInfo(record: InternalRunRecord): ModelInfo | undefined {
+    const gw = this._resolveGateway();
+    if (!gw || (gw.mode !== 'mock' && gw.mode !== 'replay' && gw.mode !== 'live')) return undefined;
+    const meter = gw.meter as { costUsdByRun?: (id: string) => number; tokensUsedByRun?: (id: string) => number } | undefined;
+    const goalModel = typeof gw.modelFor === 'function' ? gw.modelFor('goal_understanding') : undefined;
+    const plannerModel = typeof gw.modelFor === 'function' ? gw.modelFor('planning') : undefined;
+    const reasons = record.safeModeReasons ?? [];
+    return {
+      mode: gw.mode,
+      provider: String(gw.providerName ?? 'unknown').slice(0, 64),
+      ...(goalModel ? { goalModel: goalModel.slice(0, 100) } : {}),
+      ...(plannerModel ? { plannerModel: plannerModel.slice(0, 100) } : {}),
+      costUsd: Math.max(0, meter?.costUsdByRun?.(record.runId) ?? 0),
+      tokens: Math.max(0, Math.round(meter?.tokensUsedByRun?.(record.runId) ?? 0)),
+      safeMode: reasons.length > 0,
+      ...(reasons.length > 0 ? { safeModeReason: reasons.join('; ').slice(0, 300) } : {})
+    };
+  }
+
   private _toView(record: InternalRunRecord): AgentRunView {
     const stepsView: AgentStepView[] = record.steps.map((s) => {
       const manifest = this.registry.get(s.tool);
@@ -3126,6 +3245,8 @@ export class RunEngine {
 
     const pendingApprovals = record.approvals.filter((a) => a.status === 'PENDING');
 
+    const modelInfo = this._modelInfo(record);
+
     return AgentRunViewSchema.parse({
       runId: record.runId,
       conversationId: record.conversationId,
@@ -3148,6 +3269,7 @@ export class RunEngine {
       dashboardSpec: record.dashboardSpec as unknown as Record<string, unknown> | null,
       ...(Object.keys(record.artifacts).length > 0 ? { artifacts: record.artifacts } : {}),
       ...(record.contextUsed ? { contextUsed: record.contextUsed } : {}),
+      ...(modelInfo ? { modelInfo } : {}),
       steps: stepsView,
       revisions: record.revisions,
       traceId: record.traceId,

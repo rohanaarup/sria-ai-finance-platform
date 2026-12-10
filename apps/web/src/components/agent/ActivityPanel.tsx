@@ -17,9 +17,11 @@ import type {
 } from '@sria/contracts';
 import { ToolCard } from './ToolCard';
 import { RunControls } from './RunControls';
+import { ModelBadge, RunFailureNotice, SafeModeBanner } from './ModelInfoPanel';
 import { ContextUsed } from '../memory/ContextUsed';
 import {
   allowedVisibilityLevels,
+  collectStepRationales,
   computeVirtualWindow,
 } from './workspace-format';
 import { WORKSPACE_STRINGS } from '../../i18n/en';
@@ -82,6 +84,8 @@ export const ActivityPanel: React.FC<ActivityPanelProps> = ({
     }
     return map;
   }, [events]);
+
+  const rationales = useMemo(() => collectStepRationales(run, events), [run, events]);
 
   const effectiveTab =
     activeTab === 'admin' && visibility !== 'admin'
@@ -289,6 +293,11 @@ export const ActivityPanel: React.FC<ActivityPanelProps> = ({
               />
             )}
 
+            {/* G2-16: MOCK / REPLAY / LIVE badge, provider, models, cost estimate */}
+            {run && <ModelBadge run={run} />}
+            <SafeModeBanner run={run} events={events} />
+            {run && <RunFailureNotice run={run} />}
+
             {/* Compact Budget Meter */}
             {run && (
               <div
@@ -331,6 +340,7 @@ export const ActivityPanel: React.FC<ActivityPanelProps> = ({
                         step={step}
                         argsRedacted={argsByStep.get(step.stepId) ?? null}
                         canInspectDetails={visibility !== 'user'}
+                        rationale={rationales.get(step.stepId) ?? null}
                       />
                     ))}
                   </div>

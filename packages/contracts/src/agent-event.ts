@@ -7,6 +7,7 @@
  */
 import { z } from 'zod';
 import { RunBudgetUsageSchema } from './agent-run.js';
+import { RATIONALE_MAX_LENGTH } from './rationale.js';
 
 export const AgentEventTypeEnum = z.enum([
   'run.started',
@@ -48,6 +49,8 @@ export const AgentEventSchema = z.object({
   status: z.string(),
   summary: z.string().max(500),
   purpose: z.string().max(300).optional(),
+  /** G2-16: redacted one-sentence 'why' (display only, never used for decisions, never chain-of-thought). */
+  rationale: z.string().max(RATIONALE_MAX_LENGTH).optional(),
   tool: EventToolMetaSchema.optional(),
   outputDigest: z.record(z.string(), z.unknown()).optional(),
   evidenceRefs: z.array(z.string()).default([]),

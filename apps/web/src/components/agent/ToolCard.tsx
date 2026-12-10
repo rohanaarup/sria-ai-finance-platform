@@ -12,11 +12,14 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import type { AgentStepView } from '@sria/contracts';
+import { StepRationale } from './ModelInfoPanel';
 
 export interface ToolCardProps {
   step: AgentStepView;
   argsRedacted?: Record<string, unknown> | null;
   canInspectDetails?: boolean;
+  /** G2-16: redacted, display-only 'why' for this step (plain text). */
+  rationale?: string | null;
 }
 
 const STATUS_STYLE: Record<
@@ -50,6 +53,7 @@ export const ToolCard: React.FC<ToolCardProps> = ({
   step,
   argsRedacted,
   canInspectDetails = true,
+  rationale = null,
 }) => {
   const [expanded, setExpanded] = React.useState(false);
   const style = STATUS_STYLE[step.status] ?? STATUS_STYLE.PENDING;
@@ -173,6 +177,8 @@ export const ToolCard: React.FC<ToolCardProps> = ({
       <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.4 }}>
         {step.purpose}
       </div>
+
+      <StepRationale text={rationale} stepLabel={`step ${step.stepNumber}, ${step.tool}`} />
 
       {step.verdict && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, color: 'var(--text-secondary)' }}>

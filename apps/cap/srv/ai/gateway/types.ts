@@ -24,7 +24,8 @@ export type LLMErrorCode =
   | 'NOT_APPROVED'     // a live provider was used without the approval flag
   | 'CIRCUIT_OPEN'     // too many recent failures; calls are paused briefly
   | 'BUDGET_EXCEEDED'  // token budget for this run or tenant is used up
-  | 'REPLAY_MISS';     // replay mode has no recorded answer for this input
+  | 'REPLAY_MISS'      // replay mode has no recorded answer for this input
+  | 'REFUSED';         // the provider declined to answer (safety refusal / content filter); never retried
 
 /** Only these may be retried automatically (a timeout is NOT retried: it may double the cost). */
 export const RETRYABLE: ReadonlySet<LLMErrorCode> = new Set(['RATE_LIMITED', 'SERVER_ERROR']);
@@ -33,13 +34,27 @@ export class LLMError extends Error {
   readonly code: LLMErrorCode;
   /** how long the provider asked us to wait (Retry-After), in ms */
   readonly retryAfterMs?: number;
-  constructor(code: LLMErrorCode, message: string, retryAfterMs?: number) {
+  /** tokens the provider reported (or we estimated) for the failed call, when known, so the gateway can still meter it */
+  readonly usage?: { inputTokens: number; outputTokens: number; estimated?: boolean };
+  /** true when the answer was cut off by the output-token limit (structured output is never returned half-finished) */
+  readonly truncated?: boolean;
+  constructor(code: LLMErrorCode, message: string, retryAfterMs?: number, extra?: { usage?: { inputTokens: number; outputTokens: number; estimated?: boolean }; truncated?: boolean }) {
     super(message);
     this.name = 'LLMError';
     this.code = code;
     this.retryAfterMs = retryAfterMs;
+    this.usage = extra?.usage;
+    this.truncated = extra?.truncated;
   }
 }
+
+/**
+ * A tool the model may ASK for (native tool calling, G2-16). It is a description only: the model
+ * never executes anything. The backend validates every call (plan validator, policy engine, budgets).
+ */
+export interface ToolSpec { name: string; description: string; jsonSchema: Record<string, unknown> }
+/** A tool call the model proposed. Arguments are untrusted until the backend validates them. */
+export interface ToolCall { name: string; arguments: Record<string, unknown> }
 
 export interface ChatMessage { role: 'user' | 'assistant'; content: string }
 
@@ -64,6 +79,10 @@ export interface LLMRequest<T = unknown> {
     /** Extra business-rule check run after the Zod check; returned problems feed the repair prompt. */
     validate?: (value: T) => string[];
   };
+  /** Governed tools the model may propose (native tool calling). Descriptions only; nothing is executed by the gateway. */
+  tools?: ToolSpec[];
+  /** 'required' = the model must call a tool; default 'auto' */
+  toolChoice?: 'auto' | 'required';
   temperature?: number;
   maxOutputTokens?: number;
   /** identifiers used for budgets and metering only (never sent to the provider) */
@@ -78,6 +97,8 @@ export interface ProviderRequest {
   system: string;
   messages: ChatMessage[];
   schema?: { name: string; jsonSchema: Record<string, unknown> };
+  tools?: ToolSpec[];
+  toolChoice?: 'auto' | 'required';
   temperature: number;
   maxOutputTokens: number;
   promptVersion: string;
@@ -92,6 +113,10 @@ export interface ProviderResponse {
   usage: { inputTokens: number; outputTokens: number };
   modelId: string;
   finishReason: 'stop' | 'length' | 'other';
+  /** tool calls the model proposed (arguments parsed, untrusted). At most 20; never executed by the adapter. */
+  toolCalls?: ToolCall[];
+  /** true when the provider sent no usable token counts and `usage` is a rough estimate (about 4 characters per token) */
+  usageEstimated?: boolean;
 }
 
 export interface ProviderV2 {
@@ -125,6 +150,9 @@ export interface UsageRecord {
   repairs: number;
   redactionCounts: Record<string, number>;
   outcome: 'OK' | LLMErrorCode;
+  /** sha256 hex of the request / answer content. Hashes only: never the text itself. */
+  requestHash?: string;
+  responseHash?: string;
 }
 
 export interface LLMResult<T = unknown> {
@@ -132,4 +160,6 @@ export interface LLMResult<T = unknown> {
   data: T | undefined;
   text: string;
   usage: UsageRecord;
+  /** tool calls the model proposed when `tools` were offered (untrusted until validated by the backend) */
+  toolCalls?: ToolCall[];
 }

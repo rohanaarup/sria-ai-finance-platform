@@ -42,6 +42,7 @@ export const RunFailureCodeEnum = z.enum([
   'BUDGET_TIME',
   'BUDGET_MODEL_CALLS',
   'BUDGET_TOKENS',
+  'BUDGET_COST',
   'TOOL_TIMEOUT',
   'TOOL_ERROR',
   'AUTHZ_DENIED',
@@ -120,6 +121,22 @@ export const PlanRevisionViewSchema = z.object({
 }).strict();
 export type PlanRevisionView = z.infer<typeof PlanRevisionViewSchema>;
 
+/**
+ * G2-16: which brain produced this run, so mock / replay / live are always distinguishable in the UI.
+ * Aggregates only: no prompts, no answers, no keys. costUsd/tokens come from the deterministic usage meter.
+ */
+export const ModelInfoSchema = z.object({
+  mode: z.enum(['mock', 'replay', 'live']),
+  provider: z.string().max(64),
+  goalModel: z.string().max(100).optional(),
+  plannerModel: z.string().max(100).optional(),
+  costUsd: z.number().nonnegative(),
+  tokens: z.number().int().nonnegative(),
+  safeMode: z.boolean(),
+  safeModeReason: z.string().max(300).optional()
+}).strict();
+export type ModelInfo = z.infer<typeof ModelInfoSchema>;
+
 export const AgentRunViewSchema = z.object({
   runId: z.string(),
   conversationId: z.string().nullable().optional(),
@@ -143,6 +160,7 @@ export const AgentRunViewSchema = z.object({
   approvalHistory: z.array(ApprovalRequestViewSchema).optional(),
   policyDecisions: z.array(PolicyDecisionRecordSchema).optional(),
   pausedReason: z.string().nullable().optional(),
+  modelInfo: ModelInfoSchema.optional(),
   steps: z.array(AgentStepViewSchema),
   revisions: z.array(PlanRevisionViewSchema),
   traceId: z.string().nullable(),

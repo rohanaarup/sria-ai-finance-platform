@@ -23,6 +23,8 @@ import type { SemanticCatalog } from '../../semantic/catalog.ts';
 import { LLMError } from '../gateway/types.ts';
 import type { LLMErrorCode, UsageRecord } from '../gateway/types.ts';
 import type { LLMGateway } from '../gateway/llm-gateway.ts';
+import { BudgetCapError } from '../gateway/usage-meter.ts';
+import type { BudgetCap } from '../gateway/usage-meter.ts';
 import { getGateway } from '../gateway/index.ts';
 import { loadPrompt, renderPrompt, asData } from '../prompts/registry.ts';
 import { checkInjection, neutralizeUserText, leaksSecretsOrPrompt } from './injection-guard.ts';
@@ -49,8 +51,16 @@ export interface GoalOutcome {
   source: GoalSource;
   aiMode: 'mock' | 'replay' | 'live';
   modelId: string;
-  /** set when the model could not be used; the goal is then a safe "unsupported/ask again" goal */
+  /**
+   * set when the model could not be used; the goal is then a safe "unsupported/ask again" goal.
+   * This is the SAFE-MODE signal for goal understanding: there is no deterministic way to parse free text, so the
+   * only safe behaviour is an honest, typed decline (the run engine shows it as safe mode with this class as the reason).
+   */
   error?: LLMErrorCode;
+  /** user-readable message of the gateway error (safe to show; never contains prompt or answer text) */
+  errorMessage?: string;
+  /** which budget or cost cap stopped the call (only with error 'BUDGET_EXCEEDED'); the run engine fails the run naming it */
+  budgetCap?: BudgetCap;
   usage?: UsageRecord;
   promptVersion?: string;
   appliedPreferenceKeys?: PreferenceKey[];
@@ -85,6 +95,8 @@ export class GoalService {
   constructor(o: GoalServiceOptions = {}) { this.gatewayOpt = o.gateway; this.catalogOpt = o.catalog; this.tierOpt = o.tier; this.maxLen = o.maxPromptLength ?? 1000; }
 
   private get gateway() { return this.gatewayOpt ?? getGateway(); }
+  /** The gateway in use (the run engine reads mode / provider / models from it to label the run). */
+  get activeGateway(): LLMGateway { return this.gateway; }
 
   async understand(prompt: string, ctx: GoalContext, opts: { signal?: AbortSignal } = {}): Promise<GoalOutcome> {
     if (!this.catalogOpt) await ensureSemanticLoaded();
@@ -156,8 +168,14 @@ export class GoalService {
       if (code === 'ABORTED') throw e;
       const reason = code === 'MALFORMED' ? 'I could not interpret this request reliably. Please rephrase it, for example "revenue for company 1000 in 2026".'
         : code === 'BUDGET_EXCEEDED' ? 'The AI usage budget has been reached for now. Please try again later.'
+        : code === 'REFUSED' ? 'The AI service declined to process this request. Please rephrase it or try a different question.'
+        : code === 'AUTH' || code === 'NOT_APPROVED' || code === 'BAD_REQUEST' ? 'The AI service is not set up correctly. Please contact your administrator.'
         : 'The AI service is temporarily unavailable. Please try again shortly.';
-      return done(unsupportedGoal(reason, 'I could not process this request.'), 'model_failure', { error: code });
+      return done(unsupportedGoal(reason, 'I could not process this request.'), 'model_failure', {
+        error: code,
+        ...(e instanceof LLMError ? { errorMessage: e.message } : {}),
+        ...(e instanceof BudgetCapError ? { budgetCap: e.cap } : {})
+      });
     }
 
     // 6. HARDEN: the answer is a proposal; code decides
