@@ -14,5 +14,11 @@ No class writes to SAP. A test scans the new code for SAP adapter imports and no
 ## Rollback
 Switch the class off. The tools stay registered but are denied. `runPlanSteps({ forceSequential: true })` turns parallel execution off.
 
+## Where it is enforced
+`policy/decision-point.ts` step 4b denies any G2-17 tool unless its class is on for the caller's tenant. The planner is only told about tools that are on. Admin API: `GetCapabilities`, `SetCapability` (TenantAdmin), `ListSchedules`, `PauseSchedule`, `DeleteSchedule`. UI: "Agent capabilities" in the admin sidebar.
+
+## Related settings
+`AI_PARALLEL_STEPS=on` (default off) runs independent pure read steps concurrently; `AI_PARALLEL_MAX` (default 4) bounds it.
+
 ## Not done yet (see G2-17-REPORT.md)
-The modules are built and tested, but are not yet registered as agent tools, wired into the run engine, persisted to tables or shown in the UI.
+State is in memory (lost on restart), documents can only be added in code, the research allowlist has no admin setting, and the schedule timer is not started by the host.

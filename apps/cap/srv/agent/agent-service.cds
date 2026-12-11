@@ -163,5 +163,33 @@ service AgentService @(path: '/api/agent', requires: ['FinanceAnalyst','FinanceM
   ) returns {
     auditReportJson : LargeString;
   };
+
+  // G2-17: capability switches (TenantAdmin) and schedules (owner or TenantAdmin). Every capability is OFF by default.
+  function GetCapabilities() returns {
+    capabilitiesJson : LargeString;
+  };
+
+  action SetCapability(
+    capability : String not null,
+    enabled    : Boolean not null
+  ) returns {
+    capabilitiesJson : LargeString;
+  };
+
+  function ListSchedules() returns {
+    schedulesJson : LargeString;
+  };
+
+  action PauseSchedule(
+    scheduleId : String not null
+  ) returns {
+    schedulesJson : LargeString;
+  };
+
+  action DeleteSchedule(
+    scheduleId : String not null
+  ) returns {
+    schedulesJson : LargeString;
+  };
 }
 

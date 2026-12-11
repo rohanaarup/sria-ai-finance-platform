@@ -10,6 +10,7 @@ import { AgentWorkspacePage } from './pages/AgentWorkspacePage';
 import { WorkspacePage } from './pages/WorkspacePage';
 import { MyDashboardsPage } from './pages/MyDashboardsPage';
 import { QualityPage } from './pages/admin/QualityPage';
+import { CapabilitiesPage } from './pages/admin/CapabilitiesPage';
 import { useFinanceWorkspace } from './hooks/useFinanceWorkspace';
 import { useTheme } from './hooks/useTheme';
 
@@ -147,6 +148,8 @@ export default function App() {
           onDelete={ws.handleDeleteDashboard}
           onCreateNew={() => ws.setCurrentView('studio')}
         />
+      ) : ws.currentView === 'capabilities' ? (
+        <CapabilitiesPage maxVisibility={ws.viewerContext.maxVisibility} />
       ) : ws.currentView === 'quality' ? (
         <QualityPage
           maxVisibility={ws.viewerContext.maxVisibility}

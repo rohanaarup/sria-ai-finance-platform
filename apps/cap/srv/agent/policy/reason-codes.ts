@@ -38,6 +38,21 @@ export const REASON_CODE_CATALOG: Record<PolicyReasonCode, ReasonCodeMeta> = {
     decision: 'ALLOW',
     description: 'Provisional read-only analytics tool allowed in non-production tier (subject to Finance methodology sign-off D-11).'
   },
+  ALLOW_CAPABILITY_ENABLED: {
+    code: 'ALLOW_CAPABILITY_ENABLED',
+    decision: 'ALLOW',
+    description: 'G2-17 capability class is switched on for this tenant by a TenantAdmin and the caller holds a verified role.'
+  },
+  APPROVAL_CAPABILITY_EXTERNAL_WRITE: {
+    code: 'APPROVAL_CAPABILITY_EXTERNAL_WRITE',
+    decision: 'REQUIRE_APPROVAL',
+    description: 'G2-17 draft action stages an external write; a second person must approve the exact content.'
+  },
+  DENY_CAPABILITY_OFF: {
+    code: 'DENY_CAPABILITY_OFF',
+    decision: 'DENY',
+    description: 'G2-17 capability class is switched off for this tenant (default) or no switch table is available.'
+  },
   APPROVAL_SENSITIVE_SHARE: {
     code: 'APPROVAL_SENSITIVE_SHARE',
     decision: 'REQUIRE_APPROVAL',

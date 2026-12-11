@@ -31,6 +31,7 @@ import {
   UserPreferenceViewSchema,
   ViewerContextSchema,
 } from '@sria/contracts';
+import type { CapabilitiesSnapshot, ScheduleRow } from '../pages/admin/capabilities-helpers';
 import type {
   BiLink,
   DataSourceInfo,
@@ -1991,6 +1992,40 @@ export class ApiClient {
     assertOk(res, 'GetQualityMetrics');
     const data = await res.json();
     return AdminQualitySnapshotSchema.parse(JSON.parse(data.qualityJson));
+  }
+
+  // ─── G2-17: capability switches and schedules ──────────────────────────────
+
+  static async getCapabilities(): Promise<CapabilitiesSnapshot> {
+    if (localOnly()) return { switches: { 'external-network': false, 'document-read': false, 'scheduled-run': false, 'external-write': false }, audit: [], researchDomains: 0 };
+    const res = await fetch(`${getBaseUrl()}/api/agent/GetCapabilities()`, { method: 'GET' });
+    assertOk(res, 'GetCapabilities');
+    return JSON.parse((await res.json()).capabilitiesJson) as CapabilitiesSnapshot;
+  }
+
+  static async setCapability(capability: string, enabled: boolean): Promise<CapabilitiesSnapshot> {
+    const res = await fetch(`${getBaseUrl()}/api/agent/SetCapability`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ capability, enabled }) });
+    assertOk(res, 'SetCapability');
+    return JSON.parse((await res.json()).capabilitiesJson) as CapabilitiesSnapshot;
+  }
+
+  static async listSchedules(): Promise<ScheduleRow[]> {
+    if (localOnly()) return [];
+    const res = await fetch(`${getBaseUrl()}/api/agent/ListSchedules()`, { method: 'GET' });
+    assertOk(res, 'ListSchedules');
+    return JSON.parse((await res.json()).schedulesJson) as ScheduleRow[];
+  }
+
+  static async pauseSchedule(scheduleId: string): Promise<ScheduleRow[]> {
+    const res = await fetch(`${getBaseUrl()}/api/agent/PauseSchedule`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scheduleId }) });
+    assertOk(res, 'PauseSchedule');
+    return JSON.parse((await res.json()).schedulesJson) as ScheduleRow[];
+  }
+
+  static async deleteSchedule(scheduleId: string): Promise<ScheduleRow[]> {
+    const res = await fetch(`${getBaseUrl()}/api/agent/DeleteSchedule`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scheduleId }) });
+    assertOk(res, 'DeleteSchedule');
+    return JSON.parse((await res.json()).schedulesJson) as ScheduleRow[];
   }
 
   static async checkAuditCompleteness(limit = 100): Promise<AuditCompletenessReport> {

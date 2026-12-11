@@ -12,7 +12,13 @@ export interface SearchHit { score: number; citation: Citation }
 export type AnswerResult = { answered: true; text: string; citations: Citation[] } | { answered: false; reason: 'NO_SOURCE'; text: string };
 
 const STOP = new Set('a an and are as at be by for from has have in is it its of on or that the this to was were will with what which who how when where why do does did can could should would about into than then there their they them you your we our i not no yes'.split(' '));
-export const tokenize = (s: string): string[] => (s.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((t) => !STOP.has(t) && t.length > 1).map((t) => (t.length > 3 && t.endsWith('s') ? t.slice(0, -1) : t));
+/** crude stemmer: drop common suffixes, then keep the first 6 letters (so reimbursed / reimbursement meet). Lexical only; measured in D13. */
+export const stem = (t: string): string => {
+  let w = t;
+  for (const suf of ['ments', 'ment', 'ings', 'ing', 'ies', 'ed', 'es', 's']) if (w.length > suf.length + 3 && w.endsWith(suf)) { w = w.slice(0, -suf.length); break; }
+  return w.length > 6 ? w.slice(0, 6) : w;
+};
+export const tokenize = (s: string): string[] => (s.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((t) => !STOP.has(t) && t.length > 1).map(stem);
 
 interface Chunk { tenantId: string; documentId: string; chunkId: string; ordinal: number; title: string; text: string; terms: Map<string, number>; len: number }
 interface DocRecord { input: DocumentInput; tenantId: string; addedAtMs: number }

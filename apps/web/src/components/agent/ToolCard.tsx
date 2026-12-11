@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import type { AgentStepView } from '@sria/contracts';
 import { StepRationale } from './ModelInfoPanel';
+import { CitationChips } from './CitationChips';
 
 export interface ToolCardProps {
   step: AgentStepView;
@@ -205,6 +206,8 @@ export const ToolCard: React.FC<ToolCardProps> = ({
           {step.errorMessage}
         </div>
       )}
+
+      <CitationChips digest={step.outputDigest} />
 
       {hasDetails && (
         <div>

@@ -93,7 +93,9 @@ import { RunStateMachine, type RunTransition } from './state-machine.ts';
 import { BudgetTracker, BudgetExceededError, DEFAULT_RUN_BUDGET } from './budgets.ts';
 import { IdempotencyStore, canonicalJson } from './idempotency.ts';
 import { PlanValidator, PlanValidationError, type PolicyHook } from './plan-validator.ts';
-import { StepExecutor, backoffDelayMs, sleepWithAbort } from './executor.ts';
+import { StepExecutor, backoffDelayMs, sleepWithAbort, type StepAttemptResult } from './executor.ts';
+import { runPlanSteps } from './parallel-steps.ts';
+import { getCapabilityRuntime } from '../capabilities/runtime.ts';
 import { Observer } from './observer.ts';
 import { Replanner, type ReplanStrategy } from './replanner.ts';
 import { Responder } from './responder.ts';
@@ -187,6 +189,8 @@ interface StoredStepState {
 }
 
 interface InternalRunRecord {
+  /** G2-17: first-attempt outcomes of independent pure read steps that were run concurrently (in memory, consumed once, in plan order) */
+  prefetched?: Map<string, StepAttemptResult>;
   /** G2-16b: the conversation reply for a general_chat goal (in memory only; the run finishes in the same pass) */
   conversationReply?: ConversationReply;
   runId: string;
@@ -312,7 +316,7 @@ export class RunEngine {
     if (opts.registry) {
       this.registry = opts.registry;
     } else {
-      this.registry = createGovernedToolRegistry();
+      this.registry = createGovernedToolRegistry({ capabilities: getCapabilityRuntime() });
     }
 
     const cfg = loadConfig();
@@ -1822,6 +1826,37 @@ export class RunEngine {
     }
   }
 
+  /**
+   * G2-17 (T17-06): when AI_PARALLEL_STEPS is on, run independent, pure, no-approval read steps of the plan concurrently and
+   * hold their first-attempt outcomes. The ordinary sequential loop still walks every step in plan order and consumes the held
+   * outcome, so events, observation, budgets and the merged result are identical to a sequential run; only the waiting is shared.
+   * Anything that is not clearly safe (dependencies, approvals, writes, high risk, policy not ALLOW) is left to the normal path.
+   */
+  private async _prefetchIndependentReads(record: InternalRunRecord, plan: AgentPlan, abortCtl: AbortController, ctx: ExecutionContext, opts: { nowMs?: number }): Promise<void> {
+    const cfg = loadConfig();
+    if (!cfg.ai.parallelSteps) return;
+    const candidates = plan.steps.filter((s) => {
+      const m = this.registry.get(s.tool);
+      if (!m || s.dependsOn.length > 0 || m.idempotency !== 'pure' || m.approval !== 'never' || m.risk === 'high') return false;
+      if (record.steps.some((x) => x.stepId === s.stepId && x.revision === plan.revision && (x.status === 'COMPLETED' || x.status === 'SKIPPED'))) return false;
+      return this._pdp.evaluateStep(s, m, { runId: record.runId, userId: record.userId, organizationId: record.tenantId, userRoles: record.userRoles }).decision === 'ALLOW';
+    });
+    if (candidates.length < 2) return;
+    record.prefetched = new Map();
+    await runPlanSteps(
+      candidates.map((s) => ({ id: s.stepId, dependsOn: [], readOnly: true })),
+      async (ps) => {
+        const step = candidates.find((c) => c.stepId === ps.id)!;
+        try {
+          const outcome = await this._executor.executeAttempt({ runId: record.runId, step, ctx, budgets: record.budgets, runSignal: abortCtl.signal, nowMs: opts.nowMs });
+          if (outcome.status === 'SUCCESS') record.prefetched!.set(step.stepId, outcome);
+        } catch { /* leave it to the normal path, which reports the failure in order */ }
+        return null;
+      },
+      { maxConcurrency: cfg.ai.parallelMax }
+    );
+  }
+
   private async _executePlanLoop(
     record: InternalRunRecord,
     runSpan: AgentSpan,
@@ -1832,6 +1867,7 @@ export class RunEngine {
     let plan = record.activePlan!;
     let stepIndex = 0;
     let replansUsed = record.revisions.length;
+    await this._prefetchIndependentReads(record, plan, abortCtl, ctx, opts);
 
     while (stepIndex < plan.steps.length) {
       this._checkAbortedOrWallClock(record, abortCtl.signal);
@@ -2000,7 +2036,9 @@ export class RunEngine {
           attributes: { 'tool.attempt': attempt, 'step.id': step.stepId }
         });
 
-        const outcome = await this._executor.executeAttempt({
+        const early = attempt === 1 ? record.prefetched?.get(step.stepId) : undefined;
+        if (early) record.prefetched!.delete(step.stepId);
+        const outcome = early ?? await this._executor.executeAttempt({
           runId: record.runId,
           step,
           ctx,

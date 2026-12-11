@@ -24,6 +24,9 @@ import { AuthGuard } from '../lib/auth/auth-guard.ts';
 import { getTelemetryRuntime, runAuditCompletenessCheck } from '../lib/telemetry/index.ts';
 import { ensureSemanticLoaded } from '../semantic/runtime.ts';
 import { ApprovalError } from './approvals/approval-service.ts';
+import { getCapabilityRuntime } from './capabilities/runtime.ts';
+import { CAPABILITY_CLASSES, type CapabilityClass } from './capabilities/capability-switches.ts';
+import { ScheduleError } from './scheduler/schedule-service.ts';
 import {
   clampVisibility,
   projectRunViewForVisibility,
@@ -594,6 +597,41 @@ export default class AgentServiceHandler extends cds.ApplicationService {
       });
       return { auditReportJson: JSON.stringify(report) };
     });
+
+    // ── G2-17: capability switches and schedules ────────────────────────────────
+    const capJson = (tenantId: string) => {
+      const rt = getCapabilityRuntime();
+      return JSON.stringify({ switches: rt.switches.snapshot(tenantId), audit: rt.switches.audit(tenantId), researchDomains: rt.research.allowlist.length });
+    };
+    const schedJson = (tenantId: string) => JSON.stringify(getCapabilityRuntime().schedules.list(tenantId));
+
+    this.on('GetCapabilities', async (req: Request) => {
+      const verified = AuthGuard.tenantContext(req, 'TenantAdmin');
+      return { capabilitiesJson: capJson(verified.organizationId) };
+    });
+
+    this.on('SetCapability', async (req: Request) => {
+      const verified = AuthGuard.tenantContext(req, 'TenantAdmin');
+      const { capability, enabled } = req.data as { capability: string; enabled: boolean };
+      if (!(CAPABILITY_CLASSES as readonly string[]).includes(capability)) return req.error(400, `Unknown capability "${capability}".`);
+      getCapabilityRuntime().switches.set(verified.organizationId, capability as CapabilityClass, Boolean(enabled), verified.userId, verified.roles);
+      return { capabilitiesJson: capJson(verified.organizationId) };
+    });
+
+    this.on('ListSchedules', async (req: Request) => {
+      const verified = AuthGuard.tenantContext(req, 'FinanceAnalyst');
+      return { schedulesJson: schedJson(verified.organizationId) };
+    });
+
+    const scheduleOp = (op: 'pause' | 'delete') => async (req: Request) => {
+      const verified = AuthGuard.tenantContext(req, 'FinanceAnalyst');
+      const { scheduleId } = req.data as { scheduleId: string };
+      try { getCapabilityRuntime().schedules[op](verified.organizationId, scheduleId, verified.userId, verified.roles); }
+      catch (e) { if (e instanceof ScheduleError) return req.error(e.code === 'FORBIDDEN' ? 403 : 404, e.message); throw e; }
+      return { schedulesJson: schedJson(verified.organizationId) };
+    };
+    this.on('PauseSchedule', scheduleOp('pause'));
+    this.on('DeleteSchedule', scheduleOp('delete'));
 
     return super.init();
   }

@@ -35,6 +35,8 @@ import { getSemanticCatalog, ensureSemanticLoaded } from '../../semantic/runtime
 import { loadConfig } from '../../lib/config/app-config.ts';
 import { TemplatePlanner } from './template-planner.ts';
 import { resolveSkillForGoal } from '../skills/skill-registry.ts';
+import { TOOL_CAPABILITY } from '../capabilities/capability-switches.ts';
+import { getCapabilityRuntime } from '../capabilities/runtime.ts';
 
 export interface LLMPlannerOptions {
   gateway?: LLMGateway;
@@ -151,7 +153,11 @@ export class LLMPlanner {
     const executable = catalog.listExecutable(tier, ctx.tenant);
 
     // G2-06: Use ToolRegistry v2 manifest summaries (never internal URLs/credentials)
-    const toolsDesc = this._registry.describeForModel();
+    // G2-17: the model is only told about a capability tool when its class is switched on for this tenant (policy still decides)
+    const toolsDesc = this._registry.describeForModel().filter((t) => {
+      const cap = TOOL_CAPABILITY[t.name];
+      return !cap || getCapabilityRuntime().switches.isEnabled(ctx.tenant, cap);
+    });
 
     const prompt0 = loadPrompt('agent-planning');
     const system = renderPrompt(prompt0, {

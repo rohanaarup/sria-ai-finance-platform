@@ -24,6 +24,8 @@ import type { ToolRegistry } from '../../ai/tool-registry.ts';
 import { runDb } from '../runtime/db-helper.ts';
 import { redactUnknown } from '../events/event-bus.ts';
 import { REASON_CODE_CATALOG } from './reason-codes.ts';
+import { getCapabilityRuntime } from '../capabilities/runtime.ts';
+import { TOOL_CAPABILITY } from '../capabilities/capability-switches.ts';
 import {
   EXTERNAL_EXFIL_TOOLS,
   POLICY_RULES,
@@ -240,6 +242,14 @@ export class PolicyDecisionPoint {
         'DENY_ROLE_INSUFFICIENT',
         `Caller roles [${roles.join(', ') || 'none'}] do not include required [${manifest.permissions.join(', ')}] for "${step.tool}".`
       );
+    }
+
+    // 4b. G2-17 capability classes: DENY until a TenantAdmin switched the class on for this tenant (fail closed)
+    if (TOOL_CAPABILITY[step.tool]) {
+      const verdict = getCapabilityRuntime().switches.decide(ctx.organizationId, step.tool, roles);
+      if (verdict.decision === 'DENY') return makeResult('POL-CAPABILITY-OFF', 'DENY', 'DENY_CAPABILITY_OFF');
+      if (verdict.decision === 'REQUIRE_APPROVAL') return makeResult('POL-CAPABILITY-EXTERNAL-WRITE', 'REQUIRE_APPROVAL', 'APPROVAL_CAPABILITY_EXTERNAL_WRITE', undefined, false, true);
+      return makeResult('POL-CAPABILITY-ON', 'ALLOW', 'ALLOW_CAPABILITY_ENABLED');
     }
 
     // 5. Entity access authorization check (when entity set supplied)

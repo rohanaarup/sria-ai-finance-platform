@@ -44,12 +44,16 @@ import { createOpenBiReportTool } from './platform/open-bi-report.ts';
 import { createGetVarianceVsPlanTool } from './analytic/get-variance-vs-plan.ts';
 import { createBuildReportTool } from './platform/build-report.ts';
 import { createExportReportTool } from './platform/export-report.ts';
+import { createCapabilityTools } from './capabilities/index.ts';
+import type { CapabilityRuntime } from '../capabilities/runtime.ts';
 
 export interface GovernedRegistryOptions {
   source?: DataSourceOverride;
   gate?: { tier?: EnvironmentTier; registry?: MetricGate };
   dashboardRepo?: DashboardRepository;
   auditSink?: ToolAuditSink;
+  /** G2-17: register the six capability tools (off by default; each is still denied until its class is switched on per tenant) */
+  capabilities?: CapabilityRuntime;
 }
 
 export function createGovernedToolRegistry(opts: GovernedRegistryOptions = {}): ToolRegistry {
@@ -88,6 +92,9 @@ export function createGovernedToolRegistry(opts: GovernedRegistryOptions = {}): 
   registry.register(createExportReportTool());
   registry.register(createListDataSourcesTool(tierOpt)); // G2-14
   registry.register(createOpenBiReportTool()); // G2-14
+
+  // G2-17 capability tools (policy classes default to DENY)
+  if (opts.capabilities) for (const t of createCapabilityTools(opts.capabilities)) registry.register(t);
 
   return registry;
 }

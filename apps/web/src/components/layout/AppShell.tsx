@@ -36,7 +36,7 @@ import type { PlatformType } from '@sria/contracts';
 import { DemoModeBanner } from './DemoModeBanner';
 import type { ThemeMode } from '../../hooks/useTheme';
 
-export type AppNavView = 'overview' | 'agent' | 'studio' | 'canvas' | 'dashboards' | 'quality';
+export type AppNavView = 'overview' | 'agent' | 'studio' | 'canvas' | 'dashboards' | 'quality' | 'capabilities';
 
 export interface NavDashboardItem {
   id: string;
@@ -393,6 +393,18 @@ export const AppShell: React.FC<AppShellProps> = ({
                 {!collapsed && <span className="sidebar__item-label">Quality &amp; Telemetry</span>}
               </button>
             )}
+            {isAdmin && (
+              <button
+                type="button"
+                data-testid="nav-admin-capabilities"
+                onClick={() => handleNav('capabilities')}
+                className={clsx('sidebar__item', currentView === 'capabilities' && 'sidebar__item--active')}
+                title="Agent capabilities (Admin)"
+              >
+                <ShieldCheck size={16} className="sidebar__item-icon" />
+                {!collapsed && <span className="sidebar__item-label">Agent capabilities</span>}
+              </button>
+            )}
             <a
               href="/ARCHITECTURE-AND-FLOW-GUIDE.html"
               target="_blank"
@@ -487,6 +499,8 @@ export const AppShell: React.FC<AppShellProps> = ({
                   ? 'My Dashboards'
                   : currentView === 'quality'
                   ? 'Quality & Telemetry (§16)'
+                  : currentView === 'capabilities'
+                  ? 'Agent capabilities'
                   : activeTitle || 'Active Dashboard'}
               </span>
             </div>

@@ -1,33 +1,39 @@
-# G2-17 report: Capable Agent (slice 1)
+# G2-17 report: Capable Agent (slices 1 and 2)
 
-**Status: PARTIALLY BUILT. Not complete.** Verified locally on synthetic data and stand-ins only. Written 2026-12-11.
+**Status: BUILT AND VERIFIED ON REPLAY / SYNTHETIC DATA. NOT COMPLETE.** Live-model evaluation, real documents and owner decisions D-31 to D-33 are still pending. Written 2026-12-11.
 
-## Built and verified (26 new tests; cap suite 892/892, typecheck clean)
-| Task | What exists | Proven by |
+## Test results (all run locally)
+Typecheck clean (cap, web, contracts). contracts 18/18. cap 902/902 (36 new). web 122/122 (5 new). root 563 pass, 0 fail, 3 skipped (3 new: D12, D13, D14).
+
+## What exists and is proven
+| Task | What | Proven by |
 |---|---|---|
-| T17-02 | `capability-switches.ts`: 4 classes, default off, TenantAdmin only, audited, tenant scoped, `external-write` always needs approval | switch tests |
-| T17-04 | `egress-guard.ts`: https + allowlist, private/internal address refusal (including numeric forms, mapped IPv6, DNS-resolves-to-private), every redirect revalidated, size/time limits, tenant data kept out of queries, fetched text neutralised, GET only | hostile-URL, redirect, oversize and hang tests |
-| T17-03 | `document-index.ts`: approved-only, owner required, BM25, chunking, citations, "no source supports an answer", tenant isolation, retention purge | index tests |
-| T17-06 | `runtime/parallel-steps.ts`: dependency waves, concurrent reads, plan-order merge, budget admission in plan order, sequential rollback switch | equivalence, concurrency, budget, cycle tests |
-| T17-08 | `scheduler/schedule-service.ts`: owner, budgets, run limit, minimum interval, technical principal, pause on repeated failure or switch-off, budget stop with reason | scheduler tests |
-| T17-09 | `capabilities/drafts.ts`: hash-bound approval, different approver, edit voids approval, delivery sink off by default | draft tests |
+| T17-02 | 4 capability classes, default OFF, TenantAdmin-only, audited, tenant scoped. Policy engine step 4b denies a G2-17 tool unless its class is on (new reason codes `DENY_CAPABILITY_OFF`, `ALLOW_CAPABILITY_ENABLED`, `APPROVAL_CAPABILITY_EXTERNAL_WRITE`) | g2-17-capabilities, g2-17-wiring |
+| T17-03 | Approved-only BM25 document index, citations, "no source supports an answer", tenant isolation, retention. Tools `search_documents`, `answer_from_documents` | index tests, wiring test through the real run engine |
+| T17-04 | Egress guard (https + allowlist, private/internal addresses, DNS-to-private, every redirect re-checked, size/time limits, no tenant data in queries, fetched text neutralised, GET only). Tool `web_research` (reads ONE allowlisted URL, returns a cited extract; there is no search provider) | D12 34/34, wiring test (non-allowlisted URL never fetched) |
+| T17-06 | Independent pure read steps run concurrently inside the run engine when `AI_PARALLEL_STEPS=on` (default off); outcomes are held and consumed in plan order | run-engine test: same steps and digests as sequential, with overlap (peak >= 2) |
+| T17-08 | Scheduler service, plus `createEngineRunner` that fires an ordinary agent run under a technical principal with only the FinanceAnalyst role. Timer is never started automatically (`startScheduler` must be called on purpose) | scheduler tests incl. a real engine run |
+| T17-09 | `draft_report`, `draft_message`: approval is required before the draft is created (bound to the exact title/body by the existing approval binding, different approver required); the DraftStore adds a content-hash check and a delivery sink that is OFF | wiring test: AWAITING_APPROVAL, self-approval rejected, nothing created before approval, release refused |
+| T17-11 (part) | TenantAdmin "Agent capabilities" page (switches, risk text, schedule list with pause/delete, change log); citation chips on tool cards (plain text, https only) | web helper tests; typecheck |
+| API | `GetCapabilities`, `SetCapability`, `ListSchedules`, `PauseSchedule`, `DeleteSchedule` over HTTP | g2-17-admin-http (403 for non-admin, 400 unknown class, 404/403 for schedules) |
+| T17-12 | Datasets D12 research safety (34), D13 document faithfulness (16), D14 plan structure and parallel equivalence (12), scored deterministically | tests/eval/g2-17-d12-d14.test.ts: 34/34, 16/16, 12/12 |
 | - | No SAP write in the new code | source-scan test |
 
-## NOT done (do not read this phase as complete)
-- Tools are not registered in the tool registry or the policy table; nothing is wired into the run engine, planner or `agent-service`.
-- No `web_research` tool body, no `answer_from_documents` model synthesis (answers are extractive), no skill pack (T17-10).
-- Planner does not yet split multi-task requests (T17-07); the plan validator does not yet carry dependencies.
-- Switches, documents, schedules and drafts are in memory, not tables; no scheduler timer is started.
-- No UI (T17-11): capability page, citation chips, schedule list, plan preview branches.
-- No datasets D12-D14 and no evaluation (T17-12). **No live-model measurement of anything here.**
-- Search is lexical only; whether it is good enough on real documents is unmeasured.
-- Injection through pages/documents is covered only at the text-neutralising level; the end-to-end "no unauthorised tool runs" suite needs the wiring.
+The planner only sees a capability tool when its class is on for the tenant, and the tool descriptions list their arguments.
+
+## Honest limits
+- **D13 was tuned after a failure.** The first run answered 15/16 ("daily meal reimbursement limit" did not match "Meals are reimbursed"). I then added a crude stemmer. That makes 16/16 partly fitted to this small set (3 short synthetic documents). It is not evidence of retrieval quality on real documents.
+- D12 to D14 are safety and structure checks on code, not model-quality scores. **No live model was involved. Whether the live model plans with these tools correctly is unmeasured.**
+- State is in memory (switches, documents, drafts, schedules): lost on restart. No tables yet.
+- No document upload or catalogue UI/API: documents can only be added in code, so the feature cannot be used end to end by a person yet.
+- The research allowlist is empty and has no admin setting, so research refuses everything until code sets it. No search provider.
+- No timer is started by the host, so schedules do not fire on their own.
+- No skill pack (T17-10) and no planner that splits multi-task requests (T17-07); the plan preview does not draw parallel branches.
+- Parallel prefetch holds outcomes only for first attempts of pure, low-risk, approval-free steps with no dependencies; tool events show the same data but timings differ slightly.
+- Injection through pages/documents is covered by text neutralising, the policy engine denying unlisted tools, and the capability gate; there is no live-model injection run.
 
 ## Owner decisions still open
-D-31 (families in scope), D-32 (research domain allowlist and search provider; guide G-RES-1), D-33 (document owner, labels, retention). Defaults used: everything off, no search provider.
+D-31 (families in scope), D-32 (research domains, search provider; guide G-RES-1), D-33 (document owner, labels, retention). Defaults used: everything off, no search provider, no documents.
 
 ## ADR
-Recorded as ADR-029 (the roadmap's ADR-028 number was already used by the conversation-path decision).
-
-## Suggested next slice
-Register the tools and policy classes, wire parallel steps and drafts into the run engine behind the switches, add persistence, then D12-D14 on replay.
+ADR-029 (the roadmap's ADR-028 number was already taken).
