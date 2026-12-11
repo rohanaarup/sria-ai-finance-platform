@@ -1,0 +1,85 @@
+{
+  "scenario": "comparison",
+  "title": "Comparison",
+  "request": "Compare revenue of company 1000 and 2000 for 2026",
+  "source": "mock data, template planner, no model",
+  "state": "COMPLETED",
+  "steps": [
+    {
+      "stepId": "step-1",
+      "tool": "compare_entities",
+      "status": "COMPLETED"
+    },
+    {
+      "stepId": "step-2",
+      "tool": "get_data_provenance",
+      "status": "COMPLETED"
+    }
+  ],
+  "events": [
+    {
+      "type": "run.started",
+      "status": "CREATED"
+    },
+    {
+      "type": "goal.understood",
+      "status": "UNDERSTANDING"
+    },
+    {
+      "type": "plan.created",
+      "status": "PLANNING"
+    },
+    {
+      "type": "step.started",
+      "stepId": "step-1",
+      "status": "RUNNING"
+    },
+    {
+      "type": "tool.selected",
+      "stepId": "step-1",
+      "status": "RUNNING",
+      "tool": "compare_entities"
+    },
+    {
+      "type": "tool.result",
+      "stepId": "step-1",
+      "status": "SUCCESS",
+      "tool": "compare_entities"
+    },
+    {
+      "type": "observation.evaluated",
+      "stepId": "step-1",
+      "status": "CONTINUE"
+    },
+    {
+      "type": "step.started",
+      "stepId": "step-2",
+      "status": "RUNNING"
+    },
+    {
+      "type": "tool.selected",
+      "stepId": "step-2",
+      "status": "RUNNING",
+      "tool": "get_data_provenance"
+    },
+    {
+      "type": "tool.result",
+      "stepId": "step-2",
+      "status": "SUCCESS",
+      "tool": "get_data_provenance"
+    },
+    {
+      "type": "observation.evaluated",
+      "stepId": "step-2",
+      "status": "FINISH"
+    },
+    {
+      "type": "response.composed",
+      "status": "RESPONDING"
+    },
+    {
+      "type": "run.completed",
+      "status": "COMPLETED"
+    }
+  ]
+}

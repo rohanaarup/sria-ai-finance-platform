@@ -11,6 +11,7 @@ import { WorkspacePage } from './pages/WorkspacePage';
 import { MyDashboardsPage } from './pages/MyDashboardsPage';
 import { QualityPage } from './pages/admin/QualityPage';
 import { CapabilitiesPage } from './pages/admin/CapabilitiesPage';
+import { TraceViewerPage } from './pages/TraceViewerPage';
 import { useFinanceWorkspace } from './hooks/useFinanceWorkspace';
 import { useTheme } from './hooks/useTheme';
 
@@ -148,6 +149,8 @@ export default function App() {
           onDelete={ws.handleDeleteDashboard}
           onCreateNew={() => ws.setCurrentView('studio')}
         />
+      ) : ws.currentView === 'trace' ? (
+        <TraceViewerPage />
       ) : ws.currentView === 'capabilities' ? (
         <CapabilitiesPage maxVisibility={ws.viewerContext.maxVisibility} />
       ) : ws.currentView === 'quality' ? (

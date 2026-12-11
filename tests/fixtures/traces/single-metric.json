@@ -1,0 +1,58 @@
+{
+  "scenario": "single-metric",
+  "title": "Single metric",
+  "request": "Show revenue for company 1000 in 2026",
+  "source": "mock data, template planner, no model",
+  "state": "COMPLETED",
+  "steps": [
+    {
+      "stepId": "step-1",
+      "tool": "get_finance_metrics",
+      "status": "COMPLETED"
+    }
+  ],
+  "events": [
+    {
+      "type": "run.started",
+      "status": "CREATED"
+    },
+    {
+      "type": "goal.understood",
+      "status": "UNDERSTANDING"
+    },
+    {
+      "type": "plan.created",
+      "status": "PLANNING"
+    },
+    {
+      "type": "step.started",
+      "stepId": "step-1",
+      "status": "RUNNING"
+    },
+    {
+      "type": "tool.selected",
+      "stepId": "step-1",
+      "status": "RUNNING",
+      "tool": "get_finance_metrics"
+    },
+    {
+      "type": "tool.result",
+      "stepId": "step-1",
+      "status": "SUCCESS",
+      "tool": "get_finance_metrics"
+    },
+    {
+      "type": "observation.evaluated",
+      "stepId": "step-1",
+      "status": "FINISH"
+    },
+    {
+      "type": "response.composed",
+      "status": "RESPONDING"
+    },
+    {
+      "type": "run.completed",
+      "status": "COMPLETED"
+    }
+  ]
+}

@@ -15,20 +15,16 @@
  *  - Structured RunEventBus emissions & OpenTelemetry spans (run -> step -> tool/model)
  *  - AuditEvents metadata trail (zero raw ledger rows or chain-of-thought)
  */
-import { createHash, randomUUID } from 'node:crypto';
+import {
+  randomUUID
+} from 'node:crypto';
 import type {
-  AgentGoal,
   AgentPlan,
   AgentRunView,
   AgentStepView,
-  AnalyzeTrendResult,
   ApprovalRequestView,
-  ComparisonResult,
   CompletionQuality,
-  ContextUsedDisclosure,
   DashboardRequest,
-  DashboardSpec,
-  ExplainVarianceResult,
   FeedbackEventView,
   ModelInfo,
   ObservationOutcome,
@@ -38,8 +34,6 @@ import type {
   PlanStep,
   PolicyDecisionRecord,
   PreferenceKey,
-  ProvenanceV2,
-  ReportDocument,
   RunApprovalStatus,
   RunBudget,
   RunFailureCode,
@@ -56,230 +50,168 @@ import {
   PlanEditPatchSchema,
   RenameTaskInputSchema,
   RunSearchQuerySchema,
-  SubmitFeedbackInputSchema,
-  TERMINAL_RUN_STATES
+  SubmitFeedbackInputSchema
 } from '@sria/contracts';
-import { loadConfig } from '../../lib/config/app-config.ts';
-import { ensureSemanticLoaded, getSemanticCatalog } from '../../semantic/runtime.ts';
-import { ensureAccessLoaded, permittedEntities } from '../../dataproduct/access.ts';
-import { ToolRegistry, type ExecutionContext } from '../../ai/tool-registry.ts';
-import type { GetFinanceMetricsResult } from '../../ai/tools/get-finance-metrics.ts';
-import { createGovernedToolRegistry } from '../tools/index.ts';
-import { resolveSkillForGoal } from '../skills/skill-registry.ts';
-import { GoalService } from '../../ai/goal/goal-service.ts';
-import type { ConversationReply } from '../../ai/goal/goal-service.ts';
-import { TASK_DESCRIPTIONS } from '../../ai/goal/task-taxonomy.ts';
-import { LLMError } from '../../ai/gateway/types.ts';
-import type { LLMGateway } from '../../ai/gateway/llm-gateway.ts';
-import { getGateway } from '../../ai/gateway/index.ts';
-import { BudgetCapError } from '../../ai/gateway/usage-meter.ts';
-import { redact } from '../../ai/gateway/redaction.ts';
-import { TemplatePlanner } from '../planner/template-planner.ts';
-import { LLMPlanner } from '../planner/llm-planner.ts';
-import { getRunEventBus, RunEventBus, redactUnknown } from '../events/event-bus.ts';
-import { ContextManager, type AssembledContextPack } from '../context/context-manager.ts';
-import { getConversationStore, ConversationStore } from '../context/conversation-store.ts';
-import { findSensitiveViolationsInText, sanitizeTextForMemory } from '../context/sensitive-filter.ts';
-import { clampVisibility, projectEventForVisibility, resolveMaxVisibility } from '../visibility.ts';
-import { PolicyDecisionPoint, getPolicyDecisionPoint } from '../policy/decision-point.ts';
-import { ApprovalService, getApprovalService } from '../approvals/approval-service.ts';
-import { PLAN_PREVIEW_STEP_ID, PLAN_PREVIEW_TOOL } from '../approvals/binding.ts';
+import {
+  loadConfig
+} from '../../lib/config/app-config.ts';
+import {
+  ensureSemanticLoaded,
+  getSemanticCatalog
+} from '../../semantic/runtime.ts';
+import {
+  ensureAccessLoaded,
+  permittedEntities
+} from '../../dataproduct/access.ts';
+import {
+  ToolRegistry,
+  type ExecutionContext
+} from '../../ai/tool-registry.ts';
+import type {
+  GetFinanceMetricsResult
+} from '../../ai/tools/get-finance-metrics.ts';
+import {
+  createGovernedToolRegistry
+} from '../tools/index.ts';
+import {
+  resolveSkillForGoal
+} from '../skills/skill-registry.ts';
+import {
+  GoalService
+} from '../../ai/goal/goal-service.ts';
+import {
+  TASK_DESCRIPTIONS
+} from '../../ai/goal/task-taxonomy.ts';
+import {
+  LLMError
+} from '../../ai/gateway/types.ts';
+import type {
+  LLMGateway
+} from '../../ai/gateway/llm-gateway.ts';
+import {
+  getGateway
+} from '../../ai/gateway/index.ts';
+import {
+  BudgetCapError
+} from '../../ai/gateway/usage-meter.ts';
+import {
+  TemplatePlanner
+} from '../planner/template-planner.ts';
+import {
+  LLMPlanner
+} from '../planner/llm-planner.ts';
+import {
+  getRunEventBus,
+  RunEventBus,
+  redactUnknown
+} from '../events/event-bus.ts';
+import {
+  ContextManager,
+  type AssembledContextPack
+} from '../context/context-manager.ts';
+import {
+  getConversationStore,
+  ConversationStore
+} from '../context/conversation-store.ts';
+import {
+  findSensitiveViolationsInText,
+  sanitizeTextForMemory
+} from '../context/sensitive-filter.ts';
+import {
+  clampVisibility,
+  projectEventForVisibility,
+  resolveMaxVisibility
+} from '../visibility.ts';
+import {
+  PolicyDecisionPoint,
+  getPolicyDecisionPoint
+} from '../policy/decision-point.ts';
+import {
+  ApprovalService,
+  getApprovalService
+} from '../approvals/approval-service.ts';
+import {
+  PLAN_PREVIEW_STEP_ID,
+  PLAN_PREVIEW_TOOL
+} from '../approvals/binding.ts';
 import {
   collectQualityWarnings,
   compileDashboardFromToolResults,
   extractObservedMetricRows
 } from '../skills/create-dashboard.ts';
-import { RunStateMachine, type RunTransition } from './state-machine.ts';
-import { BudgetTracker, BudgetExceededError, DEFAULT_RUN_BUDGET } from './budgets.ts';
-import { IdempotencyStore, canonicalJson } from './idempotency.ts';
-import { PlanValidator, PlanValidationError, type PolicyHook } from './plan-validator.ts';
-import { StepExecutor, backoffDelayMs, sleepWithAbort, type StepAttemptResult } from './executor.ts';
-import { runPlanSteps } from './parallel-steps.ts';
-import { getCapabilityRuntime } from '../capabilities/runtime.ts';
-import { Observer } from './observer.ts';
-import { Replanner, type ReplanStrategy } from './replanner.ts';
-import { Responder } from './responder.ts';
-import { AgentTracer, getAgentTracer, type AgentSpan } from './telemetry.ts';
-import { getTelemetryRuntime, CostCapExceededError } from '../../lib/telemetry/index.ts';
-import { runDb } from './db-helper.ts';
-
-export interface RunEngineOptions {
-  registry?: ToolRegistry;
-  goalService?: GoalService;
-  templatePlanner?: TemplatePlanner;
-  llmPlanner?: LLMPlanner;
-  /** G2-16: the gateway used to label each run (mock / replay / live, provider, models, cost). Default: the planner's, goal service's or shared gateway. */
-  gateway?: LLMGateway;
-  planValidator?: PlanValidator;
-  policyHook?: PolicyHook;
-  executor?: StepExecutor;
-  observer?: Observer;
-  replanner?: Replanner;
-  replanStrategy?: ReplanStrategy;
-  responder?: Responder;
-  eventBus?: RunEventBus;
-  tracer?: AgentTracer;
-  idempotencyStore?: IdempotencyStore;
-  policyDecisionPoint?: PolicyDecisionPoint;
-  approvalService?: ApprovalService;
-  maxToolRetries?: number;
-  retryBaseDelayMs?: number;
-  retryJitterMs?: number;
-  maxConcurrentPerUser?: number;
-  rateLimitPerMin?: number;
-  useLlmPlanner?: boolean;
-  useModelResponder?: boolean;
-}
-
-export interface StartRunInput {
-  prompt?: string;
-  conversationId?: string;
-  request?: DashboardRequest;
-  goal?: AgentGoal;
-  prePlanned?: AgentPlan;
-  currentSpec?: DashboardSpec;
-  ctx: ExecutionContext;
-  budget?: Partial<RunBudget>;
-  idempotencyKey?: string;
-  useLlmPlanner?: boolean;
-  useModelResponder?: boolean;
-  sync?: boolean;
-}
-
-export class RunConcurrencyError extends Error {
-  readonly statusCode = 429;
-  constructor(message: string) {
-    super(message);
-    this.name = 'RunConcurrencyError';
-  }
-}
-
-export class RunRateLimitError extends Error {
-  readonly statusCode = 429;
-  constructor(message: string) {
-    super(message);
-    this.name = 'RunRateLimitError';
-  }
-}
-
-export class RunNotFoundError extends Error {
-  readonly statusCode = 404;
-  constructor(runId: string) {
-    super(`Run '${runId}' not found.`);
-    this.name = 'RunNotFoundError';
-  }
-}
-
-interface StoredStepState {
-  stepId: string;
-  stepNumber: number;
-  revision: number;
-  tool: string;
-  purpose: string;
-  args: Record<string, unknown>;
-  idempotencyKey: string;
-  status: StepStatus;
-  attempt: number;
-  durationMs: number | null;
-  errorCode: string | null;
-  errorMessage: string | null;
-  verdict: string | null;
-  verdictReason: string | null;
-  outputDigest: Record<string, unknown> | null;
-}
-
-interface InternalRunRecord {
-  /** G2-17: first-attempt outcomes of independent pure read steps that were run concurrently (in memory, consumed once, in plan order) */
-  prefetched?: Map<string, StepAttemptResult>;
-  /** G2-16b: the conversation reply for a general_chat goal (in memory only; the run finishes in the same pass) */
-  conversationReply?: ConversationReply;
-  runId: string;
-  conversationId: string | null;
-  tenantId: string;
-  userId: string;
-  userRoles: string[];
-  idempotencyKey: string | null;
-  taskTitle: string | null;
-  rawPrompt: string | null;
-  promptDigest: string | null;
-  request?: DashboardRequest;
-  currentSpec?: DashboardSpec;
-  fsm: RunStateMachine;
-  goal: AgentGoal | null;
-  activePlan: AgentPlan | null;
-  budgets: BudgetTracker;
-  completionQuality: CompletionQuality | null;
-  failureCode: RunFailureCode | null;
-  failureReason: string | null;
-  finalAnswer: string | null;
-  dashboardSpec: DashboardSpec | null;
-  contextUsed: ContextUsedDisclosure | null;
-  contextPack: AssembledContextPack | null;
-  activeTaskState: TaskState | null;
-  activePreferences: Partial<Record<PreferenceKey, string>>;
-  planPreview: PlanPreviewView | null;
-  policyDecisions: PolicyDecisionRecord[];
-  approvals: ApprovalRequestView[];
-  pausedReason: string | null;
-  pauseRequested: boolean;
-  traceId: string;
-  startedAt: string;
-  finishedAt: string | null;
-  steps: StoredStepState[];
-  revisions: PlanRevisionView[];
-  toolResults: GetFinanceMetricsResult[];
-  comparisons: ComparisonResult[];
-  variances: ExplainVarianceResult[];
-  trends: AnalyzeTrendResult[];
-  reports: ReportDocument[];
-  provenances: ProvenanceV2[];
-  directNotes: string[];
-  artifacts: Record<string, unknown>;
-  qualityWarnings: string[];
-  clarificationQuestions: Array<{ parameter: string; question: string; options?: string[] }>;
-  /** G2-16: why this run is in safe mode (model unavailable, deterministic path used). In memory only; empty = not in safe mode. */
-  safeModeReasons?: string[];
-  /** G2-16: the model label recorded when the run was created/updated (persisted, so a reopened run never takes the CURRENT gateway's label). */
-  recordedModelInfo?: ModelInfo | null;
-}
-
-/** Parse a stored model label; null when absent or invalid (older runs: "model not recorded"). */
-function parseRecordedModelInfo(raw: unknown): ModelInfo | null {
-  if (typeof raw !== 'string' || !raw) return null;
-  try {
-    const v = JSON.parse(raw);
-    return v && (v.mode === 'mock' || v.mode === 'replay' || v.mode === 'live') ? (v as ModelInfo) : null;
-  } catch {
-    return null;
-  }
-}
-
-const ACTIVE_NON_WAITING_STATES: ReadonlySet<RunState> = new Set([
-  'CREATED',
-  'UNDERSTANDING',
-  'PLANNING',
-  'ACTING',
-  'OBSERVING',
-  'REPLANNING',
-  'RESPONDING',
-  'PAUSED'
-]);
-
-function sha256Hex(text: string): string {
-  return createHash('sha256').update(text).digest('hex');
-}
-
-function deterministicUuid(seed: string): string {
-  const h = sha256Hex(seed);
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
-}
-
-function makePromptDigest(prompt: string | undefined): string | null {
-  if (!prompt) return null;
-  const cleaned = redact(prompt.replace(/\s+/g, ' ').trim()).text;
-  const preview = cleaned.length > 180 ? `${cleaned.slice(0, 177)}...` : cleaned;
-  return `${preview} (sha256:${sha256Hex(prompt).slice(0, 12)})`;
-}
+import {
+  RunStateMachine,
+  type RunTransition
+} from './state-machine.ts';
+import {
+  BudgetTracker,
+  BudgetExceededError,
+  DEFAULT_RUN_BUDGET
+} from './budgets.ts';
+import {
+  IdempotencyStore,
+  canonicalJson
+} from './idempotency.ts';
+import {
+  PlanValidator,
+  PlanValidationError
+} from './plan-validator.ts';
+import {
+  StepExecutor,
+  backoffDelayMs,
+  sleepWithAbort
+} from './executor.ts';
+import {
+  runPlanSteps
+} from './parallel-steps.ts';
+import {
+  getCapabilityRuntime
+} from '../capabilities/runtime.ts';
+import {
+  Observer
+} from './observer.ts';
+import {
+  Replanner
+} from './replanner.ts';
+import {
+  Responder
+} from './responder.ts';
+import {
+  AgentTracer,
+  getAgentTracer,
+  type AgentSpan
+} from './telemetry.ts';
+import {
+  getTelemetryRuntime,
+  CostCapExceededError
+} from '../../lib/telemetry/index.ts';
+import {
+  runDb
+} from './db-helper.ts';
+import {
+  type StoredStepState,
+  type InternalRunRecord,
+  parseRecordedModelInfo,
+  ACTIVE_NON_WAITING_STATES,
+  makePromptDigest,
+  type RunEngineOptions,
+  type StartRunInput,
+  RunConcurrencyError,
+  RunRateLimitError,
+  RunNotFoundError
+} from './run-engine-types.ts';
+import {
+  checkAbortedOrWallClock,
+  mapReasonCodeToFailureCode,
+  assertContext,
+  initializeStepStates,
+  ensureStepState,
+  persistStep,
+  writeAudit,
+  captureToolOutcome,
+  noteSafeMode
+} from './run-engine-steps.ts';
+export { RunConcurrencyError, RunRateLimitError, RunNotFoundError, type RunEngineOptions, type StartRunInput } from './run-engine-types.ts';
 
 export class RunEngine {
   readonly registry: ToolRegistry;
@@ -360,7 +292,7 @@ export class RunEngine {
     await ensureSemanticLoaded();
     await ensureAccessLoaded();
     const { ctx } = input;
-    this._assertContext(ctx);
+    assertContext(ctx);
 
     // 1. Run-level idempotency check
     if (input.idempotencyKey) {
@@ -573,7 +505,7 @@ export class RunEngine {
     this._abortControllers.set(runId, abortCtl);
 
     await this._persistRun(record);
-    await this._writeAudit(ctx.organizationId, ctx.userId, 'AGENT_RUN_STARTED', runId, {
+    await writeAudit(ctx.organizationId, ctx.userId, 'AGENT_RUN_STARTED', runId, {
       promptDigest: record.promptDigest,
       traceId: record.traceId
     });
@@ -635,7 +567,7 @@ export class RunEngine {
   }
 
   async getRun(runId: string, ctx: ExecutionContext): Promise<AgentRunView> {
-    this._assertContext(ctx);
+    assertContext(ctx);
     const record = await this._loadOwnedRun(runId, ctx);
     record.approvals = await this._approvals.getRunApprovalViews(record.runId, record.tenantId);
     return this._toView(record);
@@ -645,7 +577,7 @@ export class RunEngine {
     ctx: ExecutionContext,
     filter: { runId?: string; status?: RunApprovalStatus; limit?: number } = {}
   ): Promise<ApprovalRequestView[]> {
-    this._assertContext(ctx);
+    assertContext(ctx);
     return this._approvals.listApprovals(
       { organizationId: ctx.organizationId, userId: ctx.userId, userRoles: ctx.userRoles },
       filter
@@ -658,7 +590,7 @@ export class RunEngine {
     comment?: string,
     opts: { sync?: boolean; nowMs?: number } = {}
   ): Promise<{ approval: ApprovalRequestView; run: AgentRunView }> {
-    this._assertContext(ctx);
+    assertContext(ctx);
     const decided = await this._approvals.decideApproval({
       approvalId,
       decision: 'APPROVED',
@@ -737,7 +669,7 @@ export class RunEngine {
     comment?: string,
     opts: { nowMs?: number } = {}
   ): Promise<{ approval: ApprovalRequestView; run: AgentRunView }> {
-    this._assertContext(ctx);
+    assertContext(ctx);
     const decided = await this._approvals.decideApproval({
       approvalId,
       decision: 'REJECTED',
@@ -773,7 +705,7 @@ export class RunEngine {
   }
 
   async pauseRun(runId: string, ctx: ExecutionContext, reason = 'Paused by user at step boundary.'): Promise<AgentRunView> {
-    this._assertContext(ctx);
+    assertContext(ctx);
     const record = await this._loadOwnedRun(runId, ctx);
     if (record.fsm.isTerminal) {
       return this._toView(record);
@@ -816,7 +748,7 @@ export class RunEngine {
   }
 
   async resumeRun(runId: string, ctx: ExecutionContext, opts: { sync?: boolean } = {}): Promise<AgentRunView> {
-    this._assertContext(ctx);
+    assertContext(ctx);
     const record = await this._loadOwnedRun(runId, ctx);
     record.userRoles = [...ctx.userRoles];
 
@@ -857,7 +789,7 @@ export class RunEngine {
     ctx: ExecutionContext,
     opts: { sync?: boolean } = {}
   ): Promise<AgentRunView> {
-    this._assertContext(ctx);
+    assertContext(ctx);
     const record = await this._loadOwnedRun(runId, ctx);
     record.userRoles = [...ctx.userRoles];
 
@@ -897,7 +829,7 @@ export class RunEngine {
     targetStep.errorMessage = null;
     targetStep.verdict = null;
     targetStep.verdictReason = null;
-    await this._persistStep(record.runId, record.tenantId, targetStep);
+    await persistStep(record.runId, record.tenantId, targetStep);
 
     if (record.fsm.state === 'PAUSED') {
       return this.resumeRun(runId, ctx, opts);
@@ -912,7 +844,7 @@ export class RunEngine {
     ctx: ExecutionContext,
     opts: { sync?: boolean } = {}
   ): Promise<AgentRunView> {
-    this._assertContext(ctx);
+    assertContext(ctx);
     const record = await this._loadOwnedRun(runId, ctx);
     record.userRoles = [...ctx.userRoles];
 
@@ -976,7 +908,7 @@ export class RunEngine {
     record.planPreview = validation.planPreview;
     record.policyDecisions.push(...validation.policyDecisionRecords);
     record.revisions.push(revView);
-    record.steps = this._initializeStepStates(validation.plan, record.tenantId, record.runId);
+    record.steps = initializeStepStates(validation.plan, record.tenantId, record.runId);
     await this._persistReplan(record, revView);
 
     await this._eventBus.emit({
@@ -1030,7 +962,7 @@ export class RunEngine {
   }
 
   async listRuns(ctx: ExecutionContext, limit = 20): Promise<AgentRunView[]> {
-    this._assertContext(ctx);
+    assertContext(ctx);
     const cap = Math.max(1, Math.min(100, limit));
 
     const dbRows = await runDb(async (db) => {
@@ -1063,7 +995,7 @@ export class RunEngine {
   }
 
   async searchRuns(ctx: ExecutionContext, rawQuery: Partial<RunSearchQuery> = {}): Promise<AgentRunView[]> {
-    this._assertContext(ctx);
+    assertContext(ctx);
     const parsed = RunSearchQuerySchema.parse(rawQuery);
     const all = await this.listRuns(ctx, Math.max(parsed.limit, 100));
     const q = parsed.query?.trim().toLowerCase() ?? '';
@@ -1086,7 +1018,7 @@ export class RunEngine {
   }
 
   async renameTask(runId: string, rawTitle: string, ctx: ExecutionContext): Promise<AgentRunView> {
-    this._assertContext(ctx);
+    assertContext(ctx);
     const parsed = RenameTaskInputSchema.parse({ runId, title: rawTitle });
     const sanitized = sanitizeTextForMemory(parsed.title, {
       tenantId: ctx.organizationId,
@@ -1100,7 +1032,7 @@ export class RunEngine {
     const record = await this._loadOwnedRun(parsed.runId, ctx);
     record.taskTitle = nextTitle;
     await this._persistRun(record);
-    await this._writeAudit(record.tenantId, record.userId, 'AGENT_TASK_RENAMED', record.runId, {
+    await writeAudit(record.tenantId, record.userId, 'AGENT_TASK_RENAMED', record.runId, {
       taskTitleLength: nextTitle.length
     });
     return this._toView(record);
@@ -1111,7 +1043,7 @@ export class RunEngine {
     ctx: ExecutionContext,
     opts: { afterSeq?: number; requestedVisibility?: VisibilityLevel } = {}
   ) {
-    this._assertContext(ctx);
+    assertContext(ctx);
     const record = await this._loadOwnedRun(runId, ctx);
     const roleCeiling = resolveMaxVisibility(ctx.userRoles);
     const effective = clampVisibility(opts.requestedVisibility, roleCeiling);
@@ -1129,7 +1061,7 @@ export class RunEngine {
     rawInput: SubmitFeedbackInput,
     ctx: ExecutionContext
   ): Promise<FeedbackEventView> {
-    this._assertContext(ctx);
+    assertContext(ctx);
     const parsed = SubmitFeedbackInputSchema.parse(rawInput);
     const record = await this._loadOwnedRun(parsed.runId, ctx);
 
@@ -1169,7 +1101,7 @@ export class RunEngine {
       );
     });
 
-    await this._writeAudit(ctx.organizationId, ctx.userId, 'AGENT_FEEDBACK_SUBMITTED', record.runId, {
+    await writeAudit(ctx.organizationId, ctx.userId, 'AGENT_FEEDBACK_SUBMITTED', record.runId, {
       feedbackId,
       rating: parsed.rating,
       category: parsed.category,
@@ -1187,7 +1119,7 @@ export class RunEngine {
   }
 
   async listFeedback(runId: string, ctx: ExecutionContext): Promise<FeedbackEventView[]> {
-    this._assertContext(ctx);
+    assertContext(ctx);
     const record = await this._loadOwnedRun(runId, ctx);
     const rows = await runDb(async (db) => {
       return db.run(
@@ -1209,7 +1141,7 @@ export class RunEngine {
   }
 
   async cancelRun(runId: string, ctx: ExecutionContext, reason = 'Cancelled by user.'): Promise<AgentRunView> {
-    this._assertContext(ctx);
+    assertContext(ctx);
     const record = await this._loadOwnedRun(runId, ctx);
 
     if (record.fsm.isTerminal) {
@@ -1244,7 +1176,7 @@ export class RunEngine {
     clarification: string,
     ctx: ExecutionContext
   ): Promise<AgentRunView> {
-    this._assertContext(ctx);
+    assertContext(ctx);
     const record = await this._loadOwnedRun(runId, ctx);
     if (record.fsm.state !== 'AWAITING_USER') {
       throw new Error(`Run '${runId}' is in state '${record.fsm.state}', not awaiting user clarification.`);
@@ -1285,7 +1217,7 @@ export class RunEngine {
   }
 
   async retryRun(runId: string, ctx: ExecutionContext): Promise<AgentRunView> {
-    this._assertContext(ctx);
+    assertContext(ctx);
     const prev = await this._loadOwnedRun(runId, ctx);
     if (!prev.rawPrompt && !prev.request) {
       throw new Error(`Run '${runId}' cannot be retried without an original prompt or request.`);
@@ -1366,7 +1298,7 @@ export class RunEngine {
           budget: record.budgets.snapshot(),
           visibility: 'user'
         });
-        await this._writeAudit(record.tenantId, record.userId, 'AGENT_RUN_INTERRUPTED', runId, {
+        await writeAudit(record.tenantId, record.userId, 'AGENT_RUN_INTERRUPTED', runId, {
           policy,
           stateBefore: row.state
         });
@@ -1384,7 +1316,7 @@ export class RunEngine {
       });
       const ctl = new AbortController();
       this._abortControllers.set(runId, ctl);
-      await this._writeAudit(record.tenantId, record.userId, 'AGENT_RUN_RESUMED', runId, {
+      await writeAudit(record.tenantId, record.userId, 'AGENT_RUN_RESUMED', runId, {
         stateBefore: row.state,
         completedSteps: record.steps.filter((s) => s.status === 'COMPLETED').length
       });
@@ -1437,7 +1369,7 @@ export class RunEngine {
     };
 
     try {
-      this._checkAbortedOrWallClock(record, abortCtl.signal);
+      checkAbortedOrWallClock(record, abortCtl.signal);
 
       // Stage 1: Goal understanding (unless request or goal or prePlanned already given)
       if (!record.request && !record.goal && !record.activePlan) {
@@ -1494,7 +1426,7 @@ export class RunEngine {
             }
             // Any other model failure: there is no deterministic way to read free text, so the run declines
             // honestly, and the failure class stays visible as safe mode (never silent).
-            this._noteSafeMode(record, `goal understanding: ${outcome.error}`);
+            noteSafeMode(record, `goal understanding: ${outcome.error}`);
             goalModelDigest = { safeMode: true, fallbackReason: outcome.error };
           }
           if (outcome.usage && outcome.usage.repairs > 0) goalModelDigest = { ...goalModelDigest, modelRepairs: outcome.usage.repairs };
@@ -1553,7 +1485,7 @@ export class RunEngine {
             budget: record.budgets.snapshot(),
             visibility: 'user'
           });
-          await this._writeAudit(record.tenantId, record.userId, 'AGENT_RUN_AWAITING_USER', record.runId, {
+          await writeAudit(record.tenantId, record.userId, 'AGENT_RUN_AWAITING_USER', record.runId, {
             missing: record.clarificationQuestions.map((q) => q.parameter)
           });
           this._tracer.endSpan(runSpan, 'OK', undefined, { 'run.paused': 'AWAITING_USER' });
@@ -1605,7 +1537,7 @@ export class RunEngine {
         }
       }
 
-      this._checkAbortedOrWallClock(record, abortCtl.signal);
+      checkAbortedOrWallClock(record, abortCtl.signal);
 
       // Stage 2: Planning
       if (!record.activePlan) {
@@ -1652,7 +1584,7 @@ export class RunEngine {
               ...(proposed.repairs ? { modelRepairs: proposed.repairs } : {})
             };
             if (proposed.safeMode) {
-              this._noteSafeMode(record, `planner: ${proposed.fallbackReason ?? 'MODEL_UNAVAILABLE'}`);
+              noteSafeMode(record, `planner: ${proposed.fallbackReason ?? 'MODEL_UNAVAILABLE'}`);
             }
             this._tracer.endSpan(planModelSpan, 'OK', undefined, { 'plan.source': proposed.source });
           } catch (err) {
@@ -1674,7 +1606,7 @@ export class RunEngine {
         record.planPreview = validation.planPreview;
         record.policyDecisions.push(...validation.policyDecisionRecords);
         await this._pdp.auditDecisions(validation.policyDecisionRecords, ctx);
-        record.steps = this._initializeStepStates(validation.plan, record.tenantId, record.runId);
+        record.steps = initializeStepStates(validation.plan, record.tenantId, record.runId);
         await this._persistPlanAndSteps(record);
 
         await this._eventBus.emit({
@@ -1724,7 +1656,7 @@ export class RunEngine {
         record.policyDecisions.push(...validation.policyDecisionRecords);
         await this._pdp.auditDecisions(validation.policyDecisionRecords, ctx);
         if (record.steps.length === 0) {
-          record.steps = this._initializeStepStates(validation.plan, record.tenantId, record.runId);
+          record.steps = initializeStepStates(validation.plan, record.tenantId, record.runId);
         }
         await this._persistPlanAndSteps(record);
         await this._eventBus.emit({
@@ -1870,7 +1802,7 @@ export class RunEngine {
     await this._prefetchIndependentReads(record, plan, abortCtl, ctx, opts);
 
     while (stepIndex < plan.steps.length) {
-      this._checkAbortedOrWallClock(record, abortCtl.signal);
+      checkAbortedOrWallClock(record, abortCtl.signal);
 
       if (record.pauseRequested) {
         await this._transition(record, 'PAUSED', record.pausedReason ?? 'Paused by user at step boundary.');
@@ -1978,9 +1910,9 @@ export class RunEngine {
       });
 
       record.budgets.consumeStep();
-      const stepState = this._ensureStepState(record, step, plan.revision);
+      const stepState = ensureStepState(record, step, plan.revision);
       stepState.status = 'RUNNING';
-      await this._persistStep(record.runId, record.tenantId, stepState);
+      await persistStep(record.runId, record.tenantId, stepState);
 
       await this._eventBus.emit({
         runId: record.runId,
@@ -2021,7 +1953,7 @@ export class RunEngine {
       let finishPlanEarly = false;
 
       while (true) {
-        this._checkAbortedOrWallClock(record, abortCtl.signal);
+        checkAbortedOrWallClock(record, abortCtl.signal);
         if (record.fsm.state === 'OBSERVING') {
           await this._transition(record, 'ACTING', `Retrying step ${step.stepId} (attempt ${attempt}).`);
         }
@@ -2133,7 +2065,7 @@ export class RunEngine {
         });
 
         if (observation.verdict === 'RETRY') {
-          await this._persistStep(record.runId, record.tenantId, stepState);
+          await persistStep(record.runId, record.tenantId, stepState);
           const delayMs = backoffDelayMs(attempt, this._retryBaseDelayMs, this._retryJitterMs);
           await sleepWithAbort(delayMs, abortCtl.signal);
           attempt += 1;
@@ -2142,12 +2074,12 @@ export class RunEngine {
 
         if (observation.verdict === 'CONTINUE' || observation.verdict === 'FINISH') {
           if (outcome.status === 'SUCCESS' && outcome.result) {
-            this._captureToolOutcome(record, step.tool, outcome.result);
+            captureToolOutcome(record, step.tool, outcome.result);
           }
           stepState.status = 'COMPLETED';
           stepState.errorCode = null;
           stepState.errorMessage = null;
-          await this._persistStep(record.runId, record.tenantId, stepState);
+          await persistStep(record.runId, record.tenantId, stepState);
           this._tracer.endSpan(stepSpan, 'OK', undefined, { 'step.verdict': observation.verdict });
 
           if (observation.verdict === 'FINISH') {
@@ -2160,7 +2092,7 @@ export class RunEngine {
 
         if (observation.verdict === 'ASK_USER') {
           stepState.status = 'COMPLETED';
-          await this._persistStep(record.runId, record.tenantId, stepState);
+          await persistStep(record.runId, record.tenantId, stepState);
           this._tracer.endSpan(stepSpan, 'OK', undefined, { 'step.verdict': 'ASK_USER' });
           if (observation.clarificationQuestion) {
             record.clarificationQuestions = [observation.clarificationQuestion];
@@ -2198,7 +2130,7 @@ export class RunEngine {
           plan = replanResult.plan;
 
           stepState.status = outcome.status === 'SUCCESS' ? 'COMPLETED' : 'SKIPPED';
-          await this._persistStep(record.runId, record.tenantId, stepState);
+          await persistStep(record.runId, record.tenantId, stepState);
           this._tracer.endSpan(
             stepSpan,
             outcome.status === 'SUCCESS' ? 'OK' : 'ERROR',
@@ -2208,7 +2140,7 @@ export class RunEngine {
 
           // Add new step placeholders and preserve already-completed/skipped unchanged steps across revisions
           for (const ns of replanResult.plan.steps) {
-            const newSt = this._ensureStepState(record, ns, replanResult.plan.revision);
+            const newSt = ensureStepState(record, ns, replanResult.plan.revision);
             const priorDone = record.steps.find(
               (s) =>
                 s.revision < replanResult.plan.revision &&
@@ -2274,7 +2206,7 @@ export class RunEngine {
 
         // observation.verdict === 'FAIL'
         stepState.status = 'FAILED';
-        await this._persistStep(record.runId, record.tenantId, stepState);
+        await persistStep(record.runId, record.tenantId, stepState);
         this._tracer.endSpan(stepSpan, 'ERROR', observation.reason, { 'step.verdict': 'FAIL' });
 
         if (observation.reasonCode === 'CANCELLED') {
@@ -2283,7 +2215,7 @@ export class RunEngine {
           throw cancelErr;
         }
         const failErr = new Error(observation.reason);
-        (failErr as any).failureCode = this._mapReasonCodeToFailureCode(observation.reasonCode);
+        (failErr as any).failureCode = mapReasonCodeToFailureCode(observation.reasonCode);
         throw failErr;
       }
 
@@ -2302,7 +2234,7 @@ export class RunEngine {
     abortCtl: AbortController,
     useModelResponder: boolean
   ): Promise<void> {
-    this._checkAbortedOrWallClock(record, abortCtl.signal);
+    checkAbortedOrWallClock(record, abortCtl.signal);
     if (record.fsm.state !== 'RESPONDING') {
       await this._transition(record, 'RESPONDING', 'Composing verified answer and dashboard specification.');
     }
@@ -2485,7 +2417,7 @@ export class RunEngine {
       budget: finalUsage,
       visibility: 'user'
     });
-    await this._writeAudit(record.tenantId, record.userId, 'AGENT_RUN_COMPLETED', record.runId, {
+    await writeAudit(record.tenantId, record.userId, 'AGENT_RUN_COMPLETED', record.runId, {
       completionQuality: record.completionQuality,
       steps: record.budgets.snapshot().steps,
       replans: record.budgets.snapshot().replans
@@ -2520,7 +2452,7 @@ export class RunEngine {
     for (const st of record.steps) {
       if (st.status === 'PENDING' || st.status === 'RUNNING') {
         st.status = 'CANCELLED';
-        await this._persistStep(record.runId, record.tenantId, st);
+        await persistStep(record.runId, record.tenantId, st);
       }
     }
     await this._persistRun(record);
@@ -2533,7 +2465,7 @@ export class RunEngine {
       budget: record.budgets.snapshot(),
       visibility: 'user'
     });
-    await this._writeAudit(record.tenantId, record.userId, 'AGENT_RUN_CANCELLED', record.runId, {
+    await writeAudit(record.tenantId, record.userId, 'AGENT_RUN_CANCELLED', record.runId, {
       reason
     });
     const cancelUsage = record.budgets.snapshot();
@@ -2619,7 +2551,7 @@ export class RunEngine {
         st.status = 'FAILED';
         st.errorCode = failureCode;
         st.errorMessage = record.failureReason;
-        await this._persistStep(record.runId, record.tenantId, st);
+        await persistStep(record.runId, record.tenantId, st);
       }
     }
 
@@ -2635,7 +2567,7 @@ export class RunEngine {
       budget: record.budgets.snapshot(),
       visibility: 'user'
     });
-    await this._writeAudit(record.tenantId, record.userId, 'AGENT_RUN_FAILED', record.runId, {
+    await writeAudit(record.tenantId, record.userId, 'AGENT_RUN_FAILED', record.runId, {
       failureCode,
       ...(err instanceof BudgetCapError ? { budgetCap: err.cap } : {}),
       steps: record.budgets.snapshot().steps
@@ -2644,39 +2576,13 @@ export class RunEngine {
 
   // ─── Guards & Helpers ───────────────────────────────────────────────────────
 
-  private _checkAbortedOrWallClock(record: InternalRunRecord, signal: AbortSignal): void {
-    if (signal.aborted) {
-      const cancelErr = new Error(
-        signal.reason instanceof Error ? signal.reason.message : 'Run cancelled by user.'
-      );
-      (cancelErr as any).isCancelled = true;
-      throw cancelErr;
-    }
-    record.budgets.checkWallClock();
-  }
 
-  private _mapReasonCodeToFailureCode(reasonCode: string): RunFailureCode {
-    if (reasonCode.startsWith('BUDGET_')) return reasonCode as RunFailureCode;
-    if (reasonCode === 'TOOL_TIMEOUT') return 'TOOL_TIMEOUT';
-    if (reasonCode === 'AUTHZ_DENIED' || reasonCode === 'ACCESS_DENIED' || reasonCode === 'AUTH') return 'AUTHZ_DENIED';
-    if (reasonCode === 'VALIDATION_ERROR') return 'VALIDATION_ERROR';
-    if (reasonCode.includes('TOOL') || reasonCode.includes('EMPTY')) return 'TOOL_ERROR';
-    return 'UNRECOVERABLE';
-  }
 
   private async _transition(record: InternalRunRecord, next: RunState, reason: string): Promise<void> {
     record.fsm.transitionTo(next, reason);
     await this._persistRun(record);
   }
 
-  private _assertContext(ctx: ExecutionContext): void {
-    if (!ctx.organizationId?.trim()) {
-      throw new Error('Missing verified organizationId in ExecutionContext.');
-    }
-    if (!ctx.userId?.trim()) {
-      throw new Error('Missing verified userId in ExecutionContext.');
-    }
-  }
 
   private _enforceRateLimit(tenantId: string, userId: string): void {
     const key = `${tenantId}:${userId}`;
@@ -2701,62 +2607,7 @@ export class RunEngine {
     }
   }
 
-  private _initializeStepStates(
-    plan: AgentPlan,
-    _tenantId: string,
-    _runId: string
-  ): StoredStepState[] {
-    return plan.steps.map((s) => ({
-      stepId: s.stepId,
-      stepNumber: s.stepNumber,
-      revision: plan.revision,
-      tool: s.tool,
-      purpose: s.purpose,
-      args: s.args,
-      idempotencyKey: '',
-      status: 'PENDING',
-      attempt: 0,
-      durationMs: null,
-      errorCode: null,
-      errorMessage: null,
-      verdict: null,
-      verdictReason: null,
-      outputDigest: null
-    }));
-  }
 
-  private _ensureStepState(
-    record: InternalRunRecord,
-    step: PlanStep,
-    revision: number
-  ): StoredStepState {
-    let existing = record.steps.find(
-      (s) => s.stepId === step.stepId && s.revision === revision
-    );
-    if (!existing) {
-      existing = {
-        stepId: step.stepId,
-        stepNumber: step.stepNumber,
-        revision,
-        tool: step.tool,
-        purpose: step.purpose,
-        args: step.args,
-        idempotencyKey: '',
-        status: 'PENDING',
-        attempt: 0,
-        durationMs: null,
-        errorCode: null,
-        errorMessage: null,
-        verdict: null,
-        verdictReason: null,
-        outputDigest: null
-      };
-      record.steps.push(existing);
-    }
-    return existing;
-  }
-
-  // ─── Persistence ────────────────────────────────────────────────────────────
 
   private async _persistRun(record: InternalRunRecord): Promise<void> {
     await runDb(async (db) => {
@@ -2803,50 +2654,10 @@ export class RunEngine {
   private async _persistPlanAndSteps(record: InternalRunRecord): Promise<void> {
     await this._persistRun(record);
     for (const st of record.steps) {
-      await this._persistStep(record.runId, record.tenantId, st);
+      await persistStep(record.runId, record.tenantId, st);
     }
   }
 
-  private async _persistStep(
-    runId: string,
-    tenantId: string,
-    st: StoredStepState
-  ): Promise<void> {
-    const rowId = deterministicUuid(`${runId}:${st.revision}:${st.stepId}`);
-    const idempKey =
-      st.idempotencyKey || sha256Hex(`${runId}:${st.stepId}:${st.tool}:${canonicalJson(st.args)}`);
-    st.idempotencyKey = idempKey;
-
-    await runDb(async (db) => {
-      const existing = await db.run(
-        SELECT.from('sria.finance.AgentSteps').columns('ID').where({ ID: rowId }).limit(1)
-      );
-      const rowData = {
-        run_ID: runId,
-        tenantId,
-        stepId: st.stepId,
-        stepNumber: st.stepNumber,
-        revision: st.revision,
-        tool: st.tool,
-        purpose: st.purpose.slice(0, 400),
-        argsJson: JSON.stringify(redactUnknown(st.args)),
-        idempotencyKey: idempKey,
-        status: st.status,
-        attempt: st.attempt,
-        durationMs: st.durationMs,
-        errorCode: st.errorCode,
-        errorMessage: st.errorMessage ? st.errorMessage.slice(0, 500) : null,
-        outputDigestJson: st.outputDigest ? JSON.stringify(st.outputDigest) : null,
-        verdict: st.verdict,
-        verdictReason: st.verdictReason ? st.verdictReason.slice(0, 400) : null
-      };
-      if (existing && existing.length > 0) {
-        await db.run(UPDATE('sria.finance.AgentSteps').set(rowData).where({ ID: rowId }));
-      } else {
-        await db.run(INSERT.into('sria.finance.AgentSteps').entries({ ID: rowId, ...rowData }));
-      }
-    });
-  }
 
   private async _persistReplan(record: InternalRunRecord, rev: PlanRevisionView): Promise<void> {
     await this._persistPlanAndSteps(record);
@@ -2866,29 +2677,6 @@ export class RunEngine {
     });
   }
 
-  private async _writeAudit(
-    organizationId: string,
-    userId: string,
-    action: string,
-    targetId: string,
-    details: Record<string, unknown>
-  ): Promise<void> {
-    await runDb(async (db) => {
-      await db.run(
-        INSERT.into('sria.finance.AuditEvents').entries({
-          ID: randomUUID(),
-          organizationId,
-          workspaceId: 'agent-runtime',
-          userId,
-          action,
-          targetId,
-          sourceSystem: 'AgentRuntime',
-          metricVersion: 'g2-05',
-          details: JSON.stringify(redactUnknown(details)).slice(0, 1000)
-        })
-      );
-    });
-  }
 
   private async _findByIdempotencyKey(
     tenantId: string,
@@ -3143,101 +2931,12 @@ export class RunEngine {
     };
   }
 
-  private _captureToolOutcome(record: InternalRunRecord, toolName: string, result: unknown): void {
-    const r = result as Record<string, any>;
-    switch (toolName) {
-      case 'get_finance_metrics':
-        record.toolResults.push(result as GetFinanceMetricsResult);
-        if (r.provenance) record.provenances.push(r.provenance as ProvenanceV2);
-        return;
-      case 'compare_entities':
-      case 'compare_periods':
-        record.comparisons.push(result as ComparisonResult);
-        record.artifacts.comparison = result;
-        if (Array.isArray(r.provenances)) {
-          for (const p of r.provenances) record.provenances.push(p as ProvenanceV2);
-        }
-        return;
-      case 'explain_variance':
-        record.variances.push(result as ExplainVarianceResult);
-        record.artifacts.variance = result;
-        return;
-      case 'analyze_trend':
-        record.trends.push(result as AnalyzeTrendResult);
-        record.artifacts.trend = result;
-        return;
-      case 'get_finance_breakdown':
-        record.artifacts.breakdown = result;
-        if (r.provenance) record.provenances.push(r.provenance as ProvenanceV2);
-        return;
-      case 'detect_anomalies':
-        record.artifacts.anomalies = result;
-        return;
-      case 'build_report':
-        record.reports.push(result as ReportDocument);
-        record.artifacts.report = result;
-        if (r.provenance) record.provenances.push(r.provenance as ProvenanceV2);
-        return;
-      case 'export_report':
-        record.artifacts.export = result;
-        return;
-      case 'get_metric_definition':
-        record.artifacts.metricDefinition = result;
-        if (typeof r.explanation === 'string' && r.explanation.length > 0) {
-          record.directNotes.push(r.explanation);
-        }
-        return;
-      case 'search_glossary':
-        record.artifacts.glossary = result;
-        if (typeof r.exactResolution?.message === 'string' && r.exactResolution.message.length > 0) {
-          record.directNotes.push(r.exactResolution.message);
-        }
-        return;
-      case 'get_data_provenance':
-        record.artifacts.provenance = result;
-        if (r.provenance) record.provenances.push(r.provenance as ProvenanceV2);
-        if (typeof r.citation === 'string' && r.citation.length > 0) {
-          record.directNotes.push(r.citation);
-        }
-        return;
-      case 'create_dashboard':
-        if (r.dashboardSpec) record.dashboardSpec = r.dashboardSpec as DashboardSpec;
-        record.artifacts.createDashboard = result;
-        return;
-      case 'modify_dashboard':
-        if (r.dashboardSpec) record.dashboardSpec = r.dashboardSpec as DashboardSpec;
-        record.artifacts.modifyResult = result;
-        if (typeof r.summary === 'string' && r.summary.length > 0) {
-          record.directNotes.push(r.summary);
-        }
-        return;
-      case 'save_dashboard':
-      case 'reopen_dashboard':
-      case 'refresh_dashboard':
-        if (r.dashboardSpec) record.dashboardSpec = r.dashboardSpec as DashboardSpec;
-        record.artifacts.dashboardAction = result;
-        if (typeof r.summary === 'string' && r.summary.length > 0) {
-          record.directNotes.push(r.summary);
-        }
-        return;
-      case 'get_run_status':
-        record.artifacts.runStatus = result;
-        return;
-      default:
-        record.artifacts[toolName] = result;
-    }
-  }
 
   private async _hydrateViewFromDbRow(row: any): Promise<AgentRunView> {
     const rec = await this._hydrateRecordFromDbRow(row);
     return this._toView(rec);
   }
 
-  /** Record why a run is in safe mode (deduplicated; shown in the run view's modelInfo and in events). */
-  private _noteSafeMode(record: InternalRunRecord, reason: string): void {
-    const list = (record.safeModeReasons ??= []);
-    if (!list.includes(reason)) list.push(reason);
-  }
 
   private _resolveGateway(): LLMGateway | null {
     try {

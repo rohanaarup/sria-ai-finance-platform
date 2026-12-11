@@ -1,0 +1,108 @@
+{
+  "scenario": "multi-step",
+  "title": "Multi-step review",
+  "request": "Review company 1000 for 2026: figures, unusual months, then explain the change",
+  "source": "mock data, template planner, no model",
+  "state": "COMPLETED",
+  "steps": [
+    {
+      "stepId": "s1",
+      "tool": "get_finance_metrics",
+      "status": "COMPLETED"
+    },
+    {
+      "stepId": "s2",
+      "tool": "detect_anomalies",
+      "status": "COMPLETED"
+    },
+    {
+      "stepId": "s3",
+      "tool": "explain_variance",
+      "status": "COMPLETED"
+    }
+  ],
+  "events": [
+    {
+      "type": "run.started",
+      "status": "CREATED"
+    },
+    {
+      "type": "plan.created",
+      "status": "PLANNING"
+    },
+    {
+      "type": "step.started",
+      "stepId": "s1",
+      "status": "RUNNING"
+    },
+    {
+      "type": "tool.selected",
+      "stepId": "s1",
+      "status": "RUNNING",
+      "tool": "get_finance_metrics"
+    },
+    {
+      "type": "tool.result",
+      "stepId": "s1",
+      "status": "SUCCESS",
+      "tool": "get_finance_metrics"
+    },
+    {
+      "type": "observation.evaluated",
+      "stepId": "s1",
+      "status": "CONTINUE"
+    },
+    {
+      "type": "step.started",
+      "stepId": "s2",
+      "status": "RUNNING"
+    },
+    {
+      "type": "tool.selected",
+      "stepId": "s2",
+      "status": "RUNNING",
+      "tool": "detect_anomalies"
+    },
+    {
+      "type": "tool.result",
+      "stepId": "s2",
+      "status": "SUCCESS",
+      "tool": "detect_anomalies"
+    },
+    {
+      "type": "observation.evaluated",
+      "stepId": "s2",
+      "status": "CONTINUE"
+    },
+    {
+      "type": "step.started",
+      "stepId": "s3",
+      "status": "RUNNING"
+    },
+    {
+      "type": "tool.selected",
+      "stepId": "s3",
+      "status": "RUNNING",
+      "tool": "explain_variance"
+    },
+    {
+      "type": "tool.result",
+      "stepId": "s3",
+      "status": "SUCCESS",
+      "tool": "explain_variance"
+    },
+    {
+      "type": "observation.evaluated",
+      "stepId": "s3",
+      "status": "FINISH"
+    },
+    {
+      "type": "response.composed",
+      "status": "RESPONDING"
+    },
+    {
+      "type": "run.completed",
+      "status": "COMPLETED"
+    }
+  ]
+}

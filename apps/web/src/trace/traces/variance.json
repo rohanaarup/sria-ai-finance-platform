@@ -1,0 +1,54 @@
+{
+  "scenario": "variance",
+  "title": "Variance explained",
+  "request": "Explain the change in revenue for company 1000 between FY2025 and FY2026",
+  "source": "mock data, template planner, no model",
+  "state": "COMPLETED",
+  "steps": [
+    {
+      "stepId": "s1",
+      "tool": "explain_variance",
+      "status": "COMPLETED"
+    }
+  ],
+  "events": [
+    {
+      "type": "run.started",
+      "status": "CREATED"
+    },
+    {
+      "type": "plan.created",
+      "status": "PLANNING"
+    },
+    {
+      "type": "step.started",
+      "stepId": "s1",
+      "status": "RUNNING"
+    },
+    {
+      "type": "tool.selected",
+      "stepId": "s1",
+      "status": "RUNNING",
+      "tool": "explain_variance"
+    },
+    {
+      "type": "tool.result",
+      "stepId": "s1",
+      "status": "SUCCESS",
+      "tool": "explain_variance"
+    },
+    {
+      "type": "observation.evaluated",
+      "stepId": "s1",
+      "status": "FINISH"
+    },
+    {
+      "type": "response.composed",
+      "status": "RESPONDING"
+    },
+    {
+      "type": "run.completed",
+      "status": "COMPLETED"
+    }
+  ]
+}

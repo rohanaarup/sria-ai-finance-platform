@@ -36,7 +36,7 @@ import type { PlatformType } from '@sria/contracts';
 import { DemoModeBanner } from './DemoModeBanner';
 import type { ThemeMode } from '../../hooks/useTheme';
 
-export type AppNavView = 'overview' | 'agent' | 'studio' | 'canvas' | 'dashboards' | 'quality' | 'capabilities';
+export type AppNavView = 'overview' | 'agent' | 'studio' | 'canvas' | 'dashboards' | 'quality' | 'capabilities' | 'trace';
 
 export interface NavDashboardItem {
   id: string;
@@ -393,6 +393,16 @@ export const AppShell: React.FC<AppShellProps> = ({
                 {!collapsed && <span className="sidebar__item-label">Quality &amp; Telemetry</span>}
               </button>
             )}
+            <button
+              type="button"
+              data-testid="nav-trace-viewer"
+              onClick={() => handleNav('trace')}
+              className={clsx('sidebar__item', currentView === 'trace' && 'sidebar__item--active')}
+              title="Trace viewer: replay a recorded run"
+            >
+              <Activity size={16} className="sidebar__item-icon" />
+              {!collapsed && <span className="sidebar__item-label">Trace viewer</span>}
+            </button>
             {isAdmin && (
               <button
                 type="button"
@@ -499,6 +509,8 @@ export const AppShell: React.FC<AppShellProps> = ({
                   ? 'My Dashboards'
                   : currentView === 'quality'
                   ? 'Quality & Telemetry (§16)'
+                  : currentView === 'trace'
+                  ? 'Trace viewer'
                   : currentView === 'capabilities'
                   ? 'Agent capabilities'
                   : activeTitle || 'Active Dashboard'}
