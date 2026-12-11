@@ -20,5 +20,8 @@ Switch the class off. The tools stay registered but are denied. `runPlanSteps({ 
 ## Related settings
 `AI_PARALLEL_STEPS=on` (default off) runs independent pure read steps concurrently; `AI_PARALLEL_MAX` (default 4) bounds it.
 
+## Persistence and admin setup (slice 3)
+Switches, the switch change log, research domains and approved documents are stored in `db/capabilities.cds` tables and restored at start-up. Admin API: `AddDocument`, `ListDocuments`, `RemoveDocument`, `SetResearchDomains` (TenantAdmin). `AI_SCHEDULER=on` starts the recurring-task timer.
+
 ## Not done yet (see G2-17-REPORT.md)
-State is in memory (lost on restart), documents can only be added in code, the research allowlist has no admin setting, and the schedule timer is not started by the host.
+Schedules and drafts are still in memory (lost on restart); a schedule cannot be created from the page; no planner that splits free-text multi-task requests.

@@ -41,6 +41,12 @@ export class CapabilitySwitches {
     this.log.push({ at: this.now().toISOString(), tenantId, capability: cap, enabled, actorId });
   }
 
+  /** start-up only: put back persisted state without the admin check (the rows were written by a checked `set`) */
+  restore(tenantId: string, cap: CapabilityClass, enabled: boolean): void {
+    if (CAPABILITY_CLASSES.includes(cap) && enabled) this.on.add(`${tenantId}\u0000${cap}`);
+  }
+  restoreAudit(entries: readonly SwitchAuditEntry[]): void { this.log.push(...entries); }
+
   /** the tenant's view: every class with its state (default off) */
   snapshot(tenantId: string): Record<CapabilityClass, boolean> {
     return Object.fromEntries(CAPABILITY_CLASSES.map((c) => [c, this.isEnabled(tenantId, c)])) as Record<CapabilityClass, boolean>;

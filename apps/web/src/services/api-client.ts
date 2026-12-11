@@ -31,7 +31,7 @@ import {
   UserPreferenceViewSchema,
   ViewerContextSchema,
 } from '@sria/contracts';
-import type { CapabilitiesSnapshot, ScheduleRow } from '../pages/admin/capabilities-helpers';
+import type { CapabilitiesSnapshot, DocumentRow, ScheduleRow } from '../pages/admin/capabilities-helpers';
 import type {
   BiLink,
   DataSourceInfo,
@@ -2006,6 +2006,31 @@ export class ApiClient {
   static async setCapability(capability: string, enabled: boolean): Promise<CapabilitiesSnapshot> {
     const res = await fetch(`${getBaseUrl()}/api/agent/SetCapability`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ capability, enabled }) });
     assertOk(res, 'SetCapability');
+    return JSON.parse((await res.json()).capabilitiesJson) as CapabilitiesSnapshot;
+  }
+
+  static async listDocuments(): Promise<DocumentRow[]> {
+    if (localOnly()) return [];
+    const res = await fetch(`${getBaseUrl()}/api/agent/ListDocuments()`, { method: 'GET' });
+    assertOk(res, 'ListDocuments');
+    return JSON.parse((await res.json()).documentsJson) as DocumentRow[];
+  }
+
+  static async addDocument(d: { documentId: string; title: string; text: string; owner: string; sensitivity: string; retentionDays: number }): Promise<DocumentRow[]> {
+    const res = await fetch(`${getBaseUrl()}/api/agent/AddDocument`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) });
+    assertOk(res, 'AddDocument');
+    return JSON.parse((await res.json()).documentsJson) as DocumentRow[];
+  }
+
+  static async removeDocument(documentId: string): Promise<DocumentRow[]> {
+    const res = await fetch(`${getBaseUrl()}/api/agent/RemoveDocument`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ documentId }) });
+    assertOk(res, 'RemoveDocument');
+    return JSON.parse((await res.json()).documentsJson) as DocumentRow[];
+  }
+
+  static async setResearchDomains(domains: string[]): Promise<CapabilitiesSnapshot> {
+    const res = await fetch(`${getBaseUrl()}/api/agent/SetResearchDomains`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ domains }) });
+    assertOk(res, 'SetResearchDomains');
     return JSON.parse((await res.json()).capabilitiesJson) as CapabilitiesSnapshot;
   }
 

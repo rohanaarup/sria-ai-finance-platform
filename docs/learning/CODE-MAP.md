@@ -44,6 +44,7 @@ One row per source folder: which system it belongs to, how early to read it, and
 | `apps/web/src/i18n` | UI | Support | Display strings. |
 | `apps/web/src/pages` | UI | Core | Full pages: overview, agent workspace, dashboards, admin (quality, capabilities). |
 | `apps/web/src/services` | UI | Support | `api-client. |
+| `apps/web/src/trace` | UI (learning aid) | Support | The trace viewer's data and helpers: five recorded runs (`traces/*.json`, mock data, no model, no figures) and `trace-helpers.ts`, which explains each event type with the file and system behind it. |
 | `apps/web/src/styles` | UI | Support | Plain CSS for the agent workspace and shared components. |
 | `docs` | Documentation | Start here | Architecture, AI runtime, security, operations and the Phase 2 phase reports. |
 | `packages/contracts` | Shared contracts (AI, SAP and UI meet here) | Start here | Zod schemas and types shared by backend and web: runs, plans, events, tool manifests, policy reason codes, dashboard spec. |

@@ -26,7 +26,12 @@ import { ensureSemanticLoaded } from '../semantic/runtime.ts';
 import { ApprovalError } from './approvals/approval-service.ts';
 import { getCapabilityRuntime } from './capabilities/runtime.ts';
 import { CAPABILITY_CLASSES, type CapabilityClass } from './capabilities/capability-switches.ts';
+import { persistSwitch, persistDomains, persistDocument, deletePersistedDocument, loadCapabilityState } from './capabilities/capability-persistence.ts';
 import { ScheduleError } from './scheduler/schedule-service.ts';
+import { createEngineRunner, startScheduler } from './scheduler/schedule-runner.ts';
+import { loadConfig } from '../lib/config/app-config.ts';
+import { validateDocumentInput, parseResearchDomains } from './capabilities/admin-validation.ts';
+import type { Sensitivity } from './capabilities/document-index.ts';
 import {
   clampVisibility,
   projectRunViewForVisibility,
@@ -57,6 +62,10 @@ function serializeRunForViewer(
 export default class AgentServiceHandler extends cds.ApplicationService {
   async init() {
     const engine = getRunEngine();
+    // G2-17: restore TenantAdmin-set capability state (switches, research domains, approved documents); never blocks start-up
+    await loadCapabilityState(getCapabilityRuntime()).catch((e) => console.warn(`[G2-17] capability state not restored: ${e instanceof Error ? e.message : String(e)}`));
+    // G2-17: recurring tasks fire only when the host opts in (AI_SCHEDULER=on); each firing is an ordinary governed run
+    if (loadConfig().ai.scheduler) startScheduler(getCapabilityRuntime().schedules, createEngineRunner(engine));
 
     this.on('StartRun', async (req: Request) => {
       await ensureSemanticLoaded();
@@ -603,6 +612,39 @@ export default class AgentServiceHandler extends cds.ApplicationService {
       const rt = getCapabilityRuntime();
       return JSON.stringify({ switches: rt.switches.snapshot(tenantId), audit: rt.switches.audit(tenantId), researchDomains: rt.research.allowlist.length });
     };
+    const docsJson = (tenantId: string) => JSON.stringify(getCapabilityRuntime().documents.list(tenantId));
+
+    this.on('AddDocument', async (req: Request) => {
+      const verified = AuthGuard.tenantContext(req, 'TenantAdmin');
+      const d = req.data as { documentId: string; title: string; text: string; owner: string; sensitivity: string; retentionDays: number };
+      const problem = validateDocumentInput(d);
+      if (problem) return req.error(400, problem);
+      const doc = { documentId: d.documentId, title: d.title, text: d.text, owner: d.owner, sensitivity: d.sensitivity as Sensitivity, approved: true, retentionDays: d.retentionDays };
+      getCapabilityRuntime().documents.add(verified.organizationId, doc);
+      try { await persistDocument(verified.organizationId, doc); } catch (e) { getCapabilityRuntime().documents.remove(verified.organizationId, doc.documentId); throw e; }
+      return { documentsJson: docsJson(verified.organizationId) };
+    });
+    this.on('ListDocuments', async (req: Request) => {
+      const verified = AuthGuard.tenantContext(req, 'TenantAdmin');
+      return { documentsJson: docsJson(verified.organizationId) };
+    });
+    this.on('RemoveDocument', async (req: Request) => {
+      const verified = AuthGuard.tenantContext(req, 'TenantAdmin');
+      const rid = (req.data as { documentId: string }).documentId;
+      await deletePersistedDocument(verified.organizationId, rid);
+      getCapabilityRuntime().documents.remove(verified.organizationId, rid);
+      return { documentsJson: docsJson(verified.organizationId) };
+    });
+    this.on('SetResearchDomains', async (req: Request) => {
+      const verified = AuthGuard.tenantContext(req, 'TenantAdmin');
+      const parsed = parseResearchDomains((req.data as { domains?: string[] }).domains ?? []);
+      if (typeof parsed === 'string') return req.error(400, parsed);
+      const before = getCapabilityRuntime().research.allowlist;
+      await persistDomains(parsed);
+      getCapabilityRuntime().research.allowlist = parsed; void before;
+      return { capabilitiesJson: capJson(verified.organizationId) };
+    });
+
     const schedJson = (tenantId: string) => JSON.stringify(getCapabilityRuntime().schedules.list(tenantId));
 
     this.on('GetCapabilities', async (req: Request) => {
@@ -614,7 +656,11 @@ export default class AgentServiceHandler extends cds.ApplicationService {
       const verified = AuthGuard.tenantContext(req, 'TenantAdmin');
       const { capability, enabled } = req.data as { capability: string; enabled: boolean };
       if (!(CAPABILITY_CLASSES as readonly string[]).includes(capability)) return req.error(400, `Unknown capability "${capability}".`);
-      getCapabilityRuntime().switches.set(verified.organizationId, capability as CapabilityClass, Boolean(enabled), verified.userId, verified.roles);
+      const sw = getCapabilityRuntime().switches;
+      sw.set(verified.organizationId, capability as CapabilityClass, Boolean(enabled), verified.userId, verified.roles);
+      const last = sw.audit(verified.organizationId).at(-1)!;
+      try { await persistSwitch(verified.organizationId, capability as CapabilityClass, Boolean(enabled), verified.userId, last.at); }
+      catch (e) { sw.set(verified.organizationId, capability as CapabilityClass, !enabled, verified.userId, verified.roles); throw e; }
       return { capabilitiesJson: capJson(verified.organizationId) };
     });
 

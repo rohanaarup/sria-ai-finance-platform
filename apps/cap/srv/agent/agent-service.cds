@@ -176,6 +176,34 @@ service AgentService @(path: '/api/agent', requires: ['FinanceAnalyst','FinanceM
     capabilitiesJson : LargeString;
   };
 
+  // G2-17 slice 3 (TenantAdmin): approved-document catalogue and the research domain allowlist
+  action AddDocument(
+    documentId    : String not null,
+    title         : String not null,
+    text          : LargeString not null,
+    owner         : String not null,
+    sensitivity   : String not null,
+    retentionDays : Integer not null
+  ) returns {
+    documentsJson : LargeString;
+  };
+
+  function ListDocuments() returns {
+    documentsJson : LargeString;
+  };
+
+  action RemoveDocument(
+    documentId : String not null
+  ) returns {
+    documentsJson : LargeString;
+  };
+
+  action SetResearchDomains(
+    domains : many String
+  ) returns {
+    capabilitiesJson : LargeString;
+  };
+
   function ListSchedules() returns {
     schedulesJson : LargeString;
   };

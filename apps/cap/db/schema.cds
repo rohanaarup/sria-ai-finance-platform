@@ -11,3 +11,4 @@ using from './model-calls';
 using from './agent';
 using from './conversation';
 using from './approval';
+using from './capabilities';

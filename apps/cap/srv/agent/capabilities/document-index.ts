@@ -43,10 +43,10 @@ export class DocumentIndex {
   constructor(now: () => number = () => Date.now()) { this.now = now; }
 
   /** returns false (and indexes nothing) for a document that is not approved or has no owner */
-  add(tenantId: string, d: DocumentInput): boolean {
+  add(tenantId: string, d: DocumentInput, addedAtMs?: number): boolean {
     if (!d.approved || !d.owner.trim() || d.retentionDays <= 0) return false;
     this.remove(tenantId, d.documentId);
-    this.docs.set(`${tenantId}\u0000${d.documentId}`, { input: d, tenantId, addedAtMs: this.now() });
+    this.docs.set(`${tenantId}\u0000${d.documentId}`, { input: d, tenantId, addedAtMs: addedAtMs ?? this.now() });
     chunkText(d.text).forEach((text, ordinal) => {
       const terms = new Map<string, number>(); const toks = tokenize(text);
       for (const t of toks) terms.set(t, (terms.get(t) ?? 0) + 1);
@@ -63,6 +63,13 @@ export class DocumentIndex {
     let n = 0;
     for (const [k, r] of [...this.docs]) if (this.now() - r.addedAtMs > r.input.retentionDays * 86_400_000) { this.remove(r.tenantId, r.input.documentId); n++; void k; }
     return n;
+  }
+  /** catalogue view: metadata only, never the text */
+  list(tenantId: string): Array<Omit<DocumentInput, 'text'> & { chunks: number }> {
+    return [...this.docs.values()].filter((r) => r.tenantId === tenantId).map((r) => {
+      const { text: _t, ...meta } = r.input;
+      return { ...meta, chunks: this.chunks.filter((c) => c.tenantId === tenantId && c.documentId === r.input.documentId).length };
+    });
   }
   count(tenantId: string): number { return this.chunks.filter((c) => c.tenantId === tenantId).length; }
 

@@ -36,3 +36,17 @@ describe('citations', () => {
     assert.deepEqual(extractCitations(null), []); assert.deepEqual(extractCitations({ value: 1 }), []);
   });
 });
+
+import { checkDocumentDraft, parseDomainList } from '../src/pages/admin/capabilities-helpers.ts';
+describe('document and domain input helpers', () => {
+  const ok = { documentId: 'travel', title: 'T', text: 'x', owner: 'fin', sensitivity: 'internal', retentionDays: '90' };
+  it('accepts a good draft and names the first problem otherwise', () => {
+    assert.equal(checkDocumentDraft(ok), null);
+    for (const bad of [{ documentId: 'a b' }, { title: ' ' }, { text: '' }, { owner: '' }, { retentionDays: '0' }, { retentionDays: 'abc' }, { text: 'x'.repeat(100001) }]) assert.ok(checkDocumentDraft({ ...ok, ...bad }), JSON.stringify(bad).slice(0, 30));
+  });
+  it('splits a domain list on commas, spaces and semicolons, lower-cased and de-duplicated', () => {
+    assert.deepEqual(parseDomainList('Example.org, docs.example.org;  example.org'), ['example.org', 'docs.example.org']);
+    assert.deepEqual(parseDomainList('  '), []);
+  });
+  it('the demo client lists no documents', async () => assert.deepEqual(await ApiClient.listDocuments(), []));
+});

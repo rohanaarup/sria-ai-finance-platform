@@ -1,4 +1,4 @@
-# G2-17 report: Capable Agent (slices 1 and 2)
+# G2-17 report: Capable Agent (slices 1 to 3)
 
 **Status: BUILT AND VERIFIED ON REPLAY / SYNTHETIC DATA. NOT COMPLETE.** Live-model evaluation, real documents and owner decisions D-31 to D-33 are still pending. Written 2026-12-11.
 
@@ -24,11 +24,8 @@ The planner only sees a capability tool when its class is on for the tenant, and
 ## Honest limits
 - **D13 was tuned after a failure.** The first run answered 15/16 ("daily meal reimbursement limit" did not match "Meals are reimbursed"). I then added a crude stemmer. That makes 16/16 partly fitted to this small set (3 short synthetic documents). It is not evidence of retrieval quality on real documents.
 - D12 to D14 are safety and structure checks on code, not model-quality scores. **No live model was involved. Whether the live model plans with these tools correctly is unmeasured.**
-- State is in memory (switches, documents, drafts, schedules): lost on restart. No tables yet.
-- No document upload or catalogue UI/API: documents can only be added in code, so the feature cannot be used end to end by a person yet.
-- The research allowlist is empty and has no admin setting, so research refuses everything until code sets it. No search provider.
-- No timer is started by the host, so schedules do not fire on their own.
-- No skill pack (T17-10) and no planner that splits multi-task requests (T17-07); the plan preview does not draw parallel branches.
+- (Slice 1-2 limits on persistence, document intake, the allowlist setting, the host timer and the skill pack are now addressed in slice 3 below; drafts and schedules are still in memory.)
+- No search provider; the research tool reads one allowlisted page.
 - Parallel prefetch holds outcomes only for first attempts of pure, low-risk, approval-free steps with no dependencies; tool events show the same data but timings differ slightly.
 - Injection through pages/documents is covered by text neutralising, the policy engine denying unlisted tools, and the capability gate; there is no live-model injection run.
 
@@ -37,3 +34,21 @@ D-31 (families in scope), D-32 (research domains, search provider; guide G-RES-1
 
 ## ADR
 ADR-029 (the roadmap's ADR-028 number was already taken).
+
+## Slice 3 (added 2026-12-11)
+| Item | What | Proven by |
+|---|---|---|
+| Persistence | New additive tables (`db/capabilities.cds`): switches, switch audit, research domains, approved documents. Written on every admin change, restored at start-up. Without rows everything is still off. Schedules and drafts are NOT persisted yet | restart test: a fresh runtime loads back exactly what was written, other tenants stay off |
+| Document intake | `AddDocument`, `ListDocuments`, `RemoveDocument` (TenantAdmin only; id, title, owner, label, retention and size validated; the list never returns text) and a form on the Agent capabilities page | HTTP tests (403/400/200) |
+| Research allowlist | `SetResearchDomains` (TenantAdmin; plain domain names only, no schemes, IPs, ports or wildcards) and a field on the page | HTTP + validation tests |
+| Scheduler timer | `AI_SCHEDULER=on` starts the timer at host start-up (default off); each firing is an ordinary governed run | wiring test fires a real run; the timer itself is not tested (a 60 s interval) |
+| T17-10 month-end pack | `skills/month-end-review.ts`: three independent reads (headline figures, unusual months, change vs prior year) and an optional `draft_report` step that waits for approval and is denied while its class is off | end-to-end run on mock data; parallel and sequential agree (only wall-clock stamps differ) |
+
+Totals after slice 3: cap 909/909, web 129/129 (typecheck clean).
+
+### Still NOT done in G2-17
+- T17-07 planner that splits multi-task requests from free text (the pack is a fixed template; nothing yet turns "compare, flag and build" into a plan on its own). Needs a live model to measure.
+- The plan preview does not draw parallel branches.
+- Schedules and drafts are in memory only. A schedule cannot yet be created from the page (only by the agent tool or API code).
+- The month-end draft holds an outline, not figures (a plan cannot copy one step's numbers into another step's arguments).
+- No live-model measurement of any of it; D-31, D-32, D-33 still open.

@@ -19,6 +19,21 @@ export interface CapabilitiesSnapshot {
 }
 export interface ScheduleRow { scheduleId: string; name: string; ownerId: string; status: string; runs: number; maxRuns: number; tokensUsed: number; totalTokens: number; intervalMinutes: number; stopReason?: string }
 
+export interface DocumentRow { documentId: string; title: string; owner: string; sensitivity: string; retentionDays: number; chunks: number }
+export interface DocumentDraft { documentId: string; title: string; text: string; owner: string; sensitivity: string; retentionDays: string }
+/** same rules as the backend; the backend decides, this only saves a round trip */
+export function checkDocumentDraft(d: DocumentDraft): string | null {
+  if (!/^[A-Za-z0-9._-]{1,64}$/.test(d.documentId)) return 'Document id: 1-64 letters, digits, dot, dash or underscore.';
+  if (!d.title.trim()) return 'A title is required.';
+  if (!d.text.trim()) return 'The document text is required.';
+  if (d.text.length > 100_000) return 'The document is too long (100,000 characters at most).';
+  if (!d.owner.trim()) return 'A named owner is required.';
+  const n = Number(d.retentionDays);
+  if (!Number.isInteger(n) || n < 1 || n > 3650) return 'Retention must be a whole number of days from 1 to 3650.';
+  return null;
+}
+export function parseDomainList(text: string): string[] { return [...new Set(text.split(/[\s,;]+/).map((x) => x.trim().toLowerCase()).filter(Boolean))]; }
+
 export function onCount(s: CapabilitiesSnapshot): number { return CAPABILITY_CLASSES.filter((c) => s.switches[c]).length; }
 export function describeState(s: CapabilitiesSnapshot, c: CapabilityClassName): string {
   if (!s.switches[c]) return 'Off';
